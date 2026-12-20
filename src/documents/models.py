@@ -2142,6 +2142,10 @@ class FolderImport(ModelWithOwner):
     )
     keep_duplicates = models.BooleanField(default=False)
 
+    # What every file gets: {"document_type": 3, "tags": [1, 2], ...}, see
+    # folder_import.SHARED_FIELDS.
+    metadata = models.JSONField(default=dict)
+
     # Folders without files, which have no item of their own.
     empty_folders = models.JSONField(default=list)
     created_folders = models.JSONField(default=list)

@@ -2512,7 +2512,16 @@ def queue_import_item(request, item_id: int, temp_file_path: Path) -> str:
     A file of an uploaded folder. Its place, its name and what happens if it is
     there already were decided when the import was confirmed.
     """
-    item = folder_import.claim_item(request.user, item_id)
+    try:
+        item = folder_import.claim_item(request.user, item_id)
+    except FolderError as e:
+        # claim_item has checked whose it is.
+        if e.code == "import_wrong_state" and (
+            task_id := folder_import.already_received(item_id)
+        ):
+            upload_queue.remove_file(temp_file_path)
+            return task_id
+        raise
     parent = item.folder_import
     batch = batches.Batch(
         id=folder_import.batch_id(parent),

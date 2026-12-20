@@ -18,6 +18,7 @@ is made, so their checksums are unknown: duplicates are found by the consumer.
 
 from __future__ import annotations
 
+import copy
 import csv
 import hashlib
 import io
@@ -65,12 +66,17 @@ from documents.folders import trails
 from documents.folders import visible_documents
 from documents.folders import visible_folder
 from documents.folders import visible_folder_ids
+from documents.models import Correspondent
 from documents.models import Document
+from documents.models import DocumentClassification
+from documents.models import DocumentType
 from documents.models import Folder
 from documents.models import FolderImport
 from documents.models import FolderImportItem
 from documents.models import FolderOperation
 from documents.models import PaperlessTask
+from documents.models import StoragePath
+from documents.models import Tag
 from documents.parsers import get_default_file_extension
 from documents.parsers import is_mime_type_supported
 from documents.permissions import undeletable_documents
@@ -81,6 +87,7 @@ from documents.zip_import import extract_entry
 from documents.zip_import import folder_name_for_archive
 from documents.zip_import import is_document_package
 from documents.zip_import import is_encrypted
+from documents.zip_import import is_generated
 from documents.zip_import import is_junk
 from documents.zip_import import looks_like_bomb
 from documents.zip_import import raw_parts
@@ -219,7 +226,7 @@ def _notes(original: list[str], cleaned: list[str]) -> list[str]:
         mime_type = mimetypes.guess_type(name)[0]
         if mime_type is None or not is_mime_type_supported(mime_type):
             notes.append("unsupported_type")
-    if is_junk(cleaned):
+    if is_junk(cleaned) or is_generated(cleaned):
         notes.append("junk")
     return notes
 
@@ -251,8 +258,17 @@ def _new_item(
     return item
 
 
-def _check_totals(items: list[FolderImportItem], max_files: int) -> None:
-    wanted = [item for item in items if not item.blocked]
+def _check_totals(
+    items: list[FolderImportItem],
+    max_files: int,
+    *,
+    include_junk: bool = False,
+) -> None:
+    wanted = [
+        item
+        for item in items
+        if not item.blocked and (include_junk or "junk" not in item.notes)
+    ]
     if len(wanted) > max_files:
         raise FolderError("import_too_many_files", files=len(wanted), max=max_files)
     size = sum(item.size for item in wanted)
@@ -303,7 +319,11 @@ def create_folder_import(
         _new_item(None, position, entry["path"], entry["size"])
         for position, entry in enumerate(entries)
     ]
-    _check_totals(items, settings.FOLDER_IMPORT_MAX_FILES)
+    _check_totals(
+        items,
+        settings.FOLDER_IMPORT_MAX_FILES,
+        include_junk=bool((options or {}).get("include_junk")),
+    )
     folder_import = FolderImport(
         owner=user,
         kind=FolderImport.Kind.FOLDER,
@@ -381,7 +401,9 @@ def _read_archive(folder_import: FolderImport):
             path = decode_entry_name(info)
             if info.is_dir():
                 parts = split_entry_path(path)
-                if parts and not is_junk([*parts, "x"]):
+                if parts and not (
+                    is_junk([*parts, "x"]) or is_generated([*parts, "x"])
+                ):
                     directories.append(parts)
                 continue
             item = _new_item(folder_import, position, path, info.file_size)
@@ -400,10 +422,10 @@ def _read_archive(folder_import: FolderImport):
                 )
             items.append(item)
             infos[position] = info
-        # What the system left there does not count against the user's files.
+        # Looked at by the user first, so more than one that is unpacked unseen.
         _check_totals(
-            [item for item in items if "junk" not in item.notes],
-            settings.CONSUMER_ZIP_MAX_FILES,
+            items,
+            max(settings.CONSUMER_ZIP_MAX_FILES, settings.FOLDER_IMPORT_MAX_FILES),
         )
         if not items and not directories:
             raise ZipImportError("The archive is empty.", "archive_empty")
@@ -1023,11 +1045,43 @@ def _unpack(folder_import: FolderImport, user: User, directory: Path):
     return unpacked, unavailable
 
 
+# What can be chosen once for all files: the model, and the field it overrides.
+SHARED_FIELDS = {
+    "document_type": (DocumentType, "document_type_id"),
+    "correspondent": (Correspondent, "correspondent_id"),
+    "storage_path": (StoragePath, "storage_path_id"),
+    "classification": (DocumentClassification, "classification_id"),
+}
+
+
+def shared_overrides(folder_import: FolderImport) -> dict:
+    """
+    The classification chosen for all files. Without what has been deleted since:
+    a file that lacks its type is better than one that fails for it.
+    """
+    chosen = folder_import.metadata or {}
+    result = {
+        override: chosen[name]
+        for name, (model, override) in SHARED_FIELDS.items()
+        if chosen.get(name) and model.objects.filter(pk=chosen[name]).exists()
+    }
+    if tags := chosen.get("tags"):
+        result["tag_ids"] = list(
+            Tag.objects.filter(pk__in=tags).values_list("pk", flat=True),
+        )
+    return result
+
+
 def overrides_for(
     item: FolderImportItem,
     folder_import: FolderImport,
+    shared: dict | None = None,
 ) -> DocumentMetadataOverrides:
+    """`shared` is shared_overrides(), for a caller with many files."""
+    if shared is None:
+        shared = shared_overrides(folder_import)
     return DocumentMetadataOverrides(
+        **copy.deepcopy(shared),
         filename=item.final_name,
         owner_id=folder_import.owner_id,
         folder_id=item.folder_id,
@@ -1056,6 +1110,7 @@ def _queue_files(
     )
     if items:
         batches.start(batch)
+    shared = shared_overrides(folder_import)
     for number, item in enumerate(items):
         # Queueing thousands of files takes a while.
         if not FolderImport.objects.filter(
@@ -1070,7 +1125,7 @@ def _queue_files(
                 original_file=unpacked[item.position],
                 batch=batch,
             ),
-            overrides_for(item, folder_import),
+            overrides_for(item, folder_import, shared),
         )
         # The worker may be faster and have finished it.
         FolderImportItem.objects.filter(pk=item.pk).update(task_id=str(result.id))
@@ -1106,6 +1161,16 @@ def claim_item(user: User, item_id: int) -> FolderImportItem:
     ).update(status=ItemStatus.QUEUED):
         raise FolderError("import_wrong_state")
     return item
+
+
+def already_received(item_id: int) -> str | None:
+    """The task of a file that is sent again because the answer got lost."""
+    return (
+        FolderImportItem.objects.filter(pk=item_id, status=ItemStatus.QUEUED)
+        .exclude(task_id="")
+        .values_list("task_id", flat=True)
+        .first()
+    )
 
 
 def unclaim_item(item: FolderImportItem) -> None:
@@ -1157,9 +1222,12 @@ def finish_item(
     update_import: bool = True,
 ) -> None:
     """Called for every file once the consumer is done with it. Never raises."""
+    from documents.upload_queue import wait_for_database
+
     if not item_id:
         return
     try:
+        wait_for_database()
         item = FolderImportItem.objects.filter(pk=item_id).first()
         if item is None or item.status == ItemStatus.ROLLED_BACK:
             return
@@ -1182,6 +1250,44 @@ def finish_item(
             update_progress(item.folder_import_id)
     except Exception:
         logger.exception(f"Noting the result of import item {item_id} failed")
+
+
+def stored_document(item_id: int | None) -> int | None:
+    return (
+        FolderImportItem.objects.filter(pk=item_id)
+        .values_list("document_id", flat=True)
+        .first()
+        if item_id
+        else None
+    )
+
+
+def settle_finished() -> int:
+    """
+    Files whose task is over without the import having been told: the database was
+    away in just that moment.
+    """
+    outcome = {
+        states.SUCCESS: (ItemStatus.DONE, ""),
+        states.FAILURE: (ItemStatus.FAILED, "processing_failed"),
+        states.REVOKED: (ItemStatus.CANCELLED, "cancelled"),
+    }
+    waiting = FolderImportItem.objects.filter(status=ItemStatus.QUEUED)
+    touched: set[int] = set()
+    # Left alone for a moment: the two are noted one after the other.
+    before = timezone.now() - timedelta(minutes=1)
+    for state, (status, code) in outcome.items():
+        over = PaperlessTask.objects.filter(status=state, date_done__lt=before)
+        items = list(
+            waiting.filter(task_id__in=over.values("task_id")).values_list(
+                "pk",
+                flat=True,
+            ),
+        )
+        waiting.filter(pk__in=items).update(status=status, error_code=code)
+        touched.update(items)
+    update_imports_of(touched)
+    return len(touched)
 
 
 def update_progress(import_id: int) -> None:

@@ -832,7 +832,8 @@ table.table {
 }
 
 .alert-danger {
-  color: var(--bs-body-color);
+  // The text colour of the page is dark in the light theme, like this red.
+  color: #fff;
   background-color: var(--bs-danger);
   border-color: var(--bs-danger);
 }

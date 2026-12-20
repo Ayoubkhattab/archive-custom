@@ -46,6 +46,7 @@ export const FILE_STATUS_MESSAGES = {
   finished: $localize`Finished.`,
   cancelled: $localize`:@@upload.cancelled:Cancelled.`,
   folder_deleted: $localize`:@@upload.folderDeleted:Not added: its folder was deleted.`,
+  waiting_to_retry: $localize`:@@upload.waitingToRetry:The server was busy. The file is tried again by itself...`,
   processing_timeout: $localize`:@@upload.timeout:Processing took too long and was stopped. The time limit is PAPERLESS_WORKER_TIMEOUT.`,
   processing_killed: $localize`:@@upload.killed:The server stopped the processing, possibly because it ran out of memory. Upload the file again.`,
   unpacking_archive: $localize`:@@upload.zip.unpacking:Unpacking the archive...`,

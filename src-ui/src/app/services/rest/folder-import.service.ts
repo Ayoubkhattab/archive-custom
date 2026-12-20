@@ -24,23 +24,27 @@ export class FolderImportService {
 
   createFromUpload(
     uploadSession: string,
-    destination: ImportDestination
+    destination: ImportDestination,
+    options: Partial<FolderImportOptions> = {}
   ): Observable<FolderImport> {
     return this.http.post<FolderImport>(this.url, {
       upload_session: uploadSession,
       ...destination,
+      ...options,
     })
   }
 
   createFromFolder(
     name: string,
     entries: { path: string; size: number }[],
-    destination: ImportDestination
+    destination: ImportDestination,
+    options: Partial<FolderImportOptions> = {}
   ): Observable<FolderImport> {
     return this.http.post<FolderImport>(this.url, {
       name,
       entries,
       ...destination,
+      ...options,
     })
   }
 

@@ -1,3 +1,6 @@
+import shutil
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from unittest import mock
 
@@ -254,6 +257,30 @@ class TestRewriteNaturalDateKeywords(SimpleTestCase):
         self.assertIn("added:[20250719", result)
 
 
+class TestNewIndex(DirectoriesMixin, SimpleTestCase):
+    def test_several_workers_begin_at_once(self):
+        """
+        The first documents of a new installation: every worker finds no index.
+        One creates it, the others must neither fail nor delete it again.
+        """
+        workers = 6
+        for _ in range(5):
+            shutil.rmtree(settings.INDEX_DIR, ignore_errors=True)
+            start = threading.Barrier(workers)
+
+            def work(number):
+                start.wait()
+                writer = index.open_index().writer(timeout=20)
+                writer.add_document(id=number, title=f"document {number}")
+                writer.commit()
+
+            with ThreadPoolExecutor(workers) as pool:
+                for result in [pool.submit(work, n) for n in range(workers)]:
+                    result.result()
+            with index.open_index().searcher() as searcher:
+                self.assertEqual(searcher.doc_count(), workers)
+
+
 class TestIndexResilience(DirectoriesMixin, SimpleTestCase):
     def _assert_recreate_called(self, mock_create_in):
         mock_create_in.assert_called_once()
@@ -327,7 +354,8 @@ class TestIndexResilience(DirectoriesMixin, SimpleTestCase):
             ix = index.open_index()
 
         self.assertIs(ix, recreated_index)
-        self.assertEqual(mock_open_dir.call_count, 4)
+        # Four tries, and once more when no other worker can be creating it.
+        self.assertEqual(mock_open_dir.call_count, 5)
         mock_rmtree.assert_called_once_with(settings.INDEX_DIR)
         self._assert_recreate_called(mock_create_in)
         self.assertIn(

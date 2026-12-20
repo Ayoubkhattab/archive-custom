@@ -304,6 +304,54 @@ describe('UploadDocumentsService', () => {
     requests.forEach((request) => request.flush('task'))
   })
 
+  it('sends a file of an import again after a lost connection', async () => {
+    uploadDocumentsService.retryBaseDelayMs = 0
+    const url = `${environment.apiBaseUrl}documents/post_document/`
+    const file = { file: new File(['a'], 'a.txt'), path: '' }
+    const sending = uploadDocumentsService.uploadImportedFolder(
+      {
+        id: 4,
+        source_name: 'x',
+        uploads: [{ position: 0, import_item: 10 }],
+      } as any,
+      [file]
+    )
+    let sent = false
+    void sending.sent.then(() => (sent = true))
+    const next = async () => {
+      for (;;) {
+        const [request] = httpTestingController.match(url)
+        if (request) return request
+        await new Promise((resolve) => setTimeout(resolve, 1))
+      }
+    }
+    ;(await next()).error(new ProgressEvent('error'))
+    ;(await next()).flush('', { status: 503, statusText: 'Busy' })
+    expect(sent).toBe(false)
+    ;(await next()).flush('task')
+    await sending.sent
+    const [status] = websocketStatusService.getConsumerStatus()
+    expect(status.batch.failed).toBe(0)
+  })
+
+  it('does not send again what the server has refused', async () => {
+    const url = `${environment.apiBaseUrl}documents/post_document/`
+    const sending = uploadDocumentsService.uploadImportedFolder(
+      {
+        id: 4,
+        source_name: 'x',
+        uploads: [{ position: 0, import_item: 10 }],
+      } as any,
+      [{ file: new File(['a'], 'a.txt'), path: '' }]
+    )
+    httpTestingController
+      .expectOne(url)
+      .flush({ code: 'upload_not_found' }, { status: 404, statusText: 'No' })
+    await sending.sent
+    const [status] = websocketStatusService.getConsumerStatus()
+    expect(status.batch.failed).toBe(1)
+  })
+
   describe('managing uploads', () => {
     const url = `${environment.apiBaseUrl}documents/post_document/`
     const post = () => httpTestingController.match(url)

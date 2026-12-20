@@ -171,15 +171,15 @@ export class FileDropComponent {
   }
 
   /**
-   * Archives and folders go through the dialog, which asks where to and shows
-   * what will happen. Single files are uploaded straight away.
+   * Archives, folders and groups of documents go through the dialog, which asks
+   * where to and how to classify them. A single one is uploaded straight away.
    */
   private upload(
     files: File[],
     folders: { name: string; files: FolderFile[] }[],
     options: UploadOptions
   ) {
-    if (folders.length || files.some(FolderUploadService.isArchive)) {
+    if (folders.length || FolderUploadService.needsDialog(files)) {
       void this.folderUploadService.open(
         files,
         folders.map((folder) => ({ kind: 'folder', ...folder })),

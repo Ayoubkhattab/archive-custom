@@ -13566,10 +13566,6 @@
         <source>Import</source>
         <target state="translated">استيراد</target>
       </trans-unit>
-      <trans-unit id="folder.upload.title" datatype="html">
-        <source>Upload files</source>
-        <target state="translated">رفع ملفات</target>
-      </trans-unit>
       <trans-unit id="folder.import.where" datatype="html">
         <source>Choose the classification path the files go to. Nothing is stored before you have confirmed it.</source>
         <target state="translated">اختر مسار التصنيف الذي تذهب إليه الملفات. لا يُخزَّن شيء قبل أن تؤكده.</target>
@@ -13643,8 +13639,8 @@
         <target state="translated">إنشاء المجلدات الفارغة أيضاً</target>
       </trans-unit>
       <trans-unit id="folder.import.junk" datatype="html">
-        <source>Include system files (__MACOSX, .DS_Store, Thumbs.db)</source>
-        <target state="translated">تضمين ملفات النظام (__MACOSX و.DS_Store وThumbs.db)</target>
+        <source>Include files of programs and the system (node_modules, .git, __MACOSX, Thumbs.db)</source>
+        <target state="translated">تضمين ملفات البرامج والنظام (node_modules و.git و__MACOSX وThumbs.db)</target>
       </trans-unit>
       <trans-unit id="folder.import.result" datatype="html">
         <source>Folders afterwards</source>
@@ -13737,10 +13733,6 @@
       <trans-unit id="folder.import.toPreview" datatype="html">
         <source>Confirm the destination and preview</source>
         <target state="translated">تأكيد الوجهة والمعاينة</target>
-      </trans-unit>
-      <trans-unit id="folder.upload.start" datatype="html">
-        <source>Upload here</source>
-        <target state="translated">رفع إلى هنا</target>
       </trans-unit>
       <trans-unit id="folder.import.back" datatype="html">
         <source>Other destination</source>
@@ -14287,8 +14279,8 @@
         <target state="translated">تالف</target>
       </trans-unit>
       <trans-unit id="folder.issue.junk" datatype="html">
-        <source>System file</source>
-        <target state="translated">ملف نظام</target>
+        <source>File of a program or the system</source>
+        <target state="translated">ملف برنامج أو نظام</target>
       </trans-unit>
       <trans-unit id="folder.issue.duplicate" datatype="html">
         <source>Already in the archive</source>
@@ -14381,6 +14373,58 @@
       <trans-unit id="folder.error.other" datatype="html">
         <source>This could not be done.</source>
         <target state="translated">تعذّر تنفيذ ذلك.</target>
+      </trans-unit>
+      <trans-unit id="folder.import.preparingPart" datatype="html">
+        <source>Part <x id="INTERPOLATION" equiv-text="{{ preparing }}"/></source>
+        <target state="translated">الجزء <x id="INTERPOLATION" equiv-text="{{ preparing }}"/></target>
+      </trans-unit>
+      <trans-unit id="folder.import.inParts" datatype="html">
+        <source>This is a large folder. It is uploaded in <x id="INTERPOLATION" equiv-text="{{ parts.length }}"/> parts, one after the other, by itself.</source>
+        <target state="translated">هذا مجلد كبير، وسيُرفع تلقائياً على أجزاء متتابعة عددها <x id="INTERPOLATION" equiv-text="{{ parts.length }}"/> دون أي تدخل منك.</target>
+      </trans-unit>
+      <trans-unit id="folder.import.programs" datatype="html">
+        <source>Files of programs and the system: <x id="INTERPOLATION" equiv-text="{{ leftOutCount }}"/></source>
+        <target state="translated">ملفات برامج ونظام في هذا المجلد: <x id="INTERPOLATION" equiv-text="{{ leftOutCount }}"/></target>
+      </trans-unit>
+      <trans-unit id="folder.import.includePrograms" datatype="html">
+        <source>Upload them too. They are normally of no use in an archive and take a long time.</source>
+        <target state="translated">رفعها أيضاً. لا فائدة منها عادةً في الأرشيف، ويستغرق رفعها وقتاً طويلاً.</target>
+      </trans-unit>
+      <trans-unit id="folder.import.part" datatype="html">
+        <source>Part <x id="INTERPOLATION" equiv-text="{{ run.at + 1 &gt; parts.length ? parts.length : run.at + 1 }}"/> of <x id="INTERPOLATION_1" equiv-text="{{ parts.length }}"/></source>
+        <target state="translated">الجزء <x id="INTERPOLATION" equiv-text="{{ run.at + 1 &gt; parts.length ? parts.length : run.at + 1 }}"/> من <x id="INTERPOLATION_1" equiv-text="{{ parts.length }}"/></target>
+      </trans-unit>
+      <trans-unit id="folder.import.onlyPrograms" datatype="html">
+        <source>This folder holds only files of programs and the system.</source>
+        <target state="translated">لا يحتوي هذا المجلد إلا على ملفات برامج ونظام.</target>
+      </trans-unit>
+      <trans-unit id="folder.import.shared" datatype="html">
+        <source>Classification for all files (optional)</source>
+        <target state="translated">تصنيف موحّد لكل الملفات (اختياري)</target>
+      </trans-unit>
+      <trans-unit id="folder.import.sharedHint" datatype="html">
+        <source>What you choose applies to every file. What you leave empty is found for each file by itself.</source>
+        <target state="translated">ما تختاره يُطبَّق على كل الملفات. وما تتركه فارغاً يُحدَّد لكل ملف تلقائياً.</target>
+      </trans-unit>
+      <trans-unit id="folder.import.sharedChosen" datatype="html">
+        <source>For all files:</source>
+        <target state="translated">لكل الملفات:</target>
+      </trans-unit>
+      <trans-unit id="folder.import.classification" datatype="html">
+        <source>Classification</source>
+        <target state="translated">التصنيف</target>
+      </trans-unit>
+      <trans-unit id="folder.import.tagCount" datatype="html">
+        <source>Tags: <x id="PH" equiv-text="tags.length"/></source>
+        <target state="translated">العلامات: <x id="PH" equiv-text="tags.length"/></target>
+      </trans-unit>
+      <trans-unit id="folder.upload.group" datatype="html">
+        <source>Documents: <x id="PH" equiv-text="loose.length"/></source>
+        <target state="translated">المستندات: <x id="PH" equiv-text="loose.length"/></target>
+      </trans-unit>
+      <trans-unit id="upload.waitingToRetry" datatype="html">
+        <source>The server was busy. The file is tried again by itself...</source>
+        <target state="translated">كان الخادم مشغولاً. ستُعاد معالجة الملف تلقائياً...</target>
       </trans-unit>
     </body>
   </file>

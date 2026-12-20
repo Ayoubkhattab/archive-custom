@@ -1738,3 +1738,39 @@ class TestPathDateLocalization:
         with override_settings(FILENAME_FORMAT=filename_format):
             filename = generate_filename(document)
             assert filename == Path(expected_filename)
+
+
+class TestManyFilesOfOneName(DirectoriesMixin, TestCase):
+    def unique(self, document):
+        with mock.patch(
+            "documents.file_handling.generate_filename",
+            wraps=generate_filename,
+        ) as generate:
+            name = generate_unique_filename(document)
+        self.tries = generate.call_count
+        return str(name)
+
+    def test_finds_the_next_number_quickly(self):
+        document = Document(pk=1, title="scan", mime_type="application/pdf")
+        document.created = datetime.date(2024, 1, 1)
+        for taken in (0, 1, 2, 3, 7, 8, 9, 300):
+            for path in settings.ORIGINALS_DIR.glob("*"):
+                path.unlink()
+            with override_settings(FILENAME_FORMAT="{title}"):
+                for n in range(taken):
+                    name = generate_filename(document, counter=n)
+                    (settings.ORIGINALS_DIR / name).touch()
+                expected = str(generate_filename(document, counter=taken))
+                self.assertEqual(self.unique(document), expected, taken)
+        # Not 301.
+        self.assertLess(self.tries, 25)
+
+    def test_keeps_the_number_it_has(self):
+        document = Document(pk=1, title="scan", mime_type="application/pdf")
+        document.created = datetime.date(2024, 1, 1)
+        with override_settings(FILENAME_FORMAT="{title}"):
+            for n in range(20):
+                name = generate_filename(document, counter=n)
+                (settings.ORIGINALS_DIR / name).touch()
+            document.filename = str(generate_filename(document, counter=19))
+            self.assertEqual(self.unique(document), document.filename)

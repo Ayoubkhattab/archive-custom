@@ -15,19 +15,31 @@ from __future__ import annotations
 
 import dataclasses
 import datetime
+import errno
 import logging
 import os
 import signal
 import threading
+import time
 from contextlib import contextmanager
 from contextlib import suppress
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+import httpx
 from celery import states
+from celery.exceptions import Ignore
 from django.conf import settings
 from django.core.cache import cache
+from django.db import DatabaseError
+from django.db import InterfaceError
+from django.db import connection
 from django.utils import timezone
+from filelock import Timeout as FileLockTimeout
+from kombu.exceptions import OperationalError as BrokerError
+from redis.exceptions import ConnectionError as RedisConnectionError
+from redis.exceptions import TimeoutError as RedisTimeoutError
+from whoosh.index import LockError
 
 from documents import batches
 from documents import folder_import
@@ -37,6 +49,7 @@ from documents.data_models import DocumentSource
 from documents.models import PaperlessTask
 from documents.plugins.helpers import ProgressManager
 from documents.plugins.helpers import ProgressStatusOptions
+from documents.routing import QUEUES
 from documents.routing import URGENT
 from documents.routing import queue_for
 
@@ -46,13 +59,33 @@ if TYPE_CHECKING:
 logger = logging.getLogger("paperless.tasks")
 
 _CANCEL_TTL = 24 * 3600
+MAX_RESCUED_AT_ONCE = 5000
 CANCELLED = "cancelled"
 CANCELLED_RESULT = "Cancelled by the user."
 FINISHED = (states.SUCCESS, states.FAILURE, states.REVOKED)
 
+_PASSING_FAULTS = (
+    httpx.TransportError,
+    ConnectionError,
+    MemoryError,
+    DatabaseError,
+    InterfaceError,
+    BrokerError,
+    RedisConnectionError,
+    RedisTimeoutError,
+    FileLockTimeout,
+    LockError,
+)
+# HTTP answers of a service that is overloaded or starting.
+_BUSY = frozenset({429, 502, 503, 504})
+
 
 class ConsumeCancelledError(Exception):
     """The user cancelled the file while it was being processed."""
+
+
+class PostponedError(Ignore):
+    """The file is tried again later, so it has neither succeeded nor failed."""
 
 
 # ── What is needed to run a task again ───────────────────────────────────────
@@ -178,6 +211,232 @@ def stop_when_cancelled(task_id: str | None, interval: float = 2):
     finally:
         done.set()
         watcher.join()
+
+
+def is_passing_fault(error: BaseException | None) -> bool:
+    """
+    Whether the server or a service was the cause and not the file, so that the
+    same may work in a while.
+    """
+    while error is not None:
+        if isinstance(error, _PASSING_FAULTS):
+            return True
+        if isinstance(error, OSError) and error.errno == errno.ENOSPC:
+            return True
+        if (
+            isinstance(error, httpx.HTTPStatusError)
+            and error.response.status_code in _BUSY
+        ):
+            return True
+        error = error.__cause__ or error.__context__
+    return False
+
+
+def will_try_again(
+    input_doc: ConsumableDocument,
+    overrides: DocumentMetadataOverrides,
+    error: BaseException | None,
+) -> bool:
+    return (
+        overrides.attempts < settings.CONSUMER_AUTO_RETRIES
+        and is_passing_fault(error)
+        and input_doc.original_file.is_file()
+    )
+
+
+def wait_for_database(seconds: float = 120) -> bool:
+    """
+    Waits while the database is restarting. Without it nothing can be processed
+    nor noted down, so a worker has nothing better to do.
+    """
+    if connection.in_atomic_block:
+        return True  # the transaction decides, waiting would not mend it
+    end = time.monotonic() + seconds
+    while True:
+        try:
+            connection.close_if_unusable_or_obsolete()
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT 1")
+            return True
+        except (DatabaseError, InterfaceError):
+            if time.monotonic() >= end:
+                return False
+            with suppress(Exception):
+                connection.close()
+            time.sleep(1)
+
+
+def claim_when_possible(
+    task_id: str | None,
+    input_doc: ConsumableDocument,
+    overrides: DocumentMetadataOverrides | None,
+) -> bool:
+    """
+    claim(), also while the database is away. Failing here would lose the file:
+    its message is used up, and nothing says that it was not processed.
+    """
+    from documents.tasks import consume_file
+
+    try:
+        return claim(task_id)
+    except (DatabaseError, InterfaceError):
+        logger.warning("The database does not answer, waiting for it")
+        if wait_for_database():
+            return claim(task_id)
+        consume_file.apply_async(
+            (input_doc, overrides),
+            task_id=task_id,
+            countdown=settings.CONSUMER_AUTO_RETRY_DELAY,
+        )
+        raise PostponedError from None
+
+
+def postpone(
+    task_id: str | None,
+    input_doc: ConsumableDocument,
+    overrides: DocumentMetadataOverrides,
+    error: BaseException,
+) -> bool:
+    """
+    Puts a file that failed through no fault of its own back into the queue, for
+    a little later. False if it is to fail: it was tried often enough, the fault
+    is its own, or nobody could find it in the queue.
+    """
+    from documents.tasks import consume_file
+
+    if not task_id or not will_try_again(input_doc, overrides, error):
+        return False
+    delay = settings.CONSUMER_AUTO_RETRY_DELAY * 4**overrides.attempts
+    # If it does not come back, rescue() finds the file later.
+    wait_for_database()
+    try:
+        waiting = PaperlessTask.objects.filter(
+            task_id=task_id,
+            status=states.STARTED,
+        ).update(claimed=False, status=states.PENDING, date_started=None)
+        if not waiting:
+            return False
+        consume_file.apply_async(
+            (
+                input_doc,
+                dataclasses.replace(overrides, attempts=overrides.attempts + 1),
+            ),
+            task_id=task_id,
+            countdown=delay,
+        )
+    except Exception:
+        # The database or the queue is what is down: it fails and stays in the
+        # list, where it can be started again.
+        logger.exception("Could not put a file back into the queue")
+        with suppress(Exception):
+            PaperlessTask.objects.filter(task_id=task_id).update(claimed=True)
+        return False
+    logger.warning(
+        f"{overrides.filename or input_doc.original_file.name}: trying again in "
+        f"{delay} seconds ({overrides.attempts + 1} of "
+        f"{settings.CONSUMER_AUTO_RETRIES}): {error}",
+    )
+    return True
+
+
+# ── Files nobody works on any more ───────────────────────────────────────────
+
+MAX_RESCUES = 3
+
+
+def _known_to_workers() -> set[str] | None:
+    """Ids of the tasks workers are busy with or hold; None if none answers."""
+    from paperless.celery import app
+
+    inspect = app.control.inspect(timeout=5)
+    active = inspect.active()
+    if not active:
+        return None
+    found = [task for tasks in active.values() for task in tasks]
+    for tasks in (inspect.reserved() or {}).values():
+        found += tasks
+    for tasks in (inspect.scheduled() or {}).values():
+        found += [entry["request"] for entry in tasks]
+    return {task["id"] for task in found}
+
+
+def _queues_are_empty() -> bool:
+    from paperless.celery import app
+
+    with app.connection_for_read() as broker, broker.channel() as channel:
+        return not any(
+            channel.queue_declare(queue=name, passive=False).message_count
+            for name in QUEUES
+        )
+
+
+def rescue() -> int:
+    """
+    Puts files back into the queue that are neither waiting there nor being
+    processed: the server was restarted or lost its database in the middle.
+    Called every few minutes. A file is only taken for lost when it was seen so
+    twice, and is given up when it was lost again and again.
+    """
+    cutoff = timezone.now() - datetime.timedelta(
+        seconds=settings.CONSUMER_RESCUE_AFTER,
+    )
+    candidates = PaperlessTask.objects.filter(
+        task_name=PaperlessTask.TaskName.CONSUME_FILE,
+        status__in=(states.PENDING, states.STARTED),
+        arguments__isnull=False,
+        date_created__lt=cutoff,
+    ).exclude(date_started__gte=cutoff)
+    if not candidates.exists():
+        return 0
+    known = _known_to_workers()
+    if known is None:
+        return 0  # no worker runs, so nothing is lost: it waits
+    empty = _queues_are_empty()
+    count = 0
+    for task in candidates.order_by("pk")[:MAX_RESCUED_AT_ONCE]:
+        if task.task_id in known or (task.status == states.PENDING and not empty):
+            continue
+        if cache.add(f"consume-lost:{task.task_id}", 1, _CANCEL_TTL):
+            continue
+        cache.delete(f"consume-lost:{task.task_id}")
+        count += _rescue_one(task)
+    if count:
+        logger.warning(f"Put {count} interrupted file(s) back into the queue")
+    return count
+
+
+def _rescue_one(task: PaperlessTask) -> bool:
+    key = f"consume-rescued:{task.task_id}"
+    cache.add(key, 0, _CANCEL_TTL)
+    unchanged = PaperlessTask.objects.filter(
+        pk=task.pk,
+        status=task.status,
+        date_started=task.date_started,
+    )
+    item_id = (task.arguments.get("overrides") or {}).get("import_item_id")
+    if Path(task.arguments["file"]).is_file() and cache.incr(key) <= MAX_RESCUES:
+        if not unchanged.update(
+            claimed=False,
+            status=states.PENDING,
+            date_started=None,
+        ):
+            return False
+        input_doc, overrides = load_arguments(task.arguments)
+        input_doc.batch = _batch_of(task)
+        _publish(task, input_doc, overrides, queue_for(input_doc))
+        return True
+    # The consumer removes the file in the moment the document is stored.
+    stored = folder_import.stored_document(item_id)
+    if unchanged.update(
+        claimed=True,
+        status=states.SUCCESS if stored else states.FAILURE,
+        result=f"Success. New document id {stored} created"
+        if stored
+        else "Interrupted on the server.",
+        date_done=timezone.now(),
+    ):
+        folder_import.finish_item(item_id, failed=not stored, reason="interrupted_file")
+    return False
 
 
 def finish_cancelled(task_id: str, input_doc: ConsumableDocument) -> None:

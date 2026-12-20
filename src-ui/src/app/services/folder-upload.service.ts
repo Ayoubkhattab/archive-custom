@@ -19,8 +19,13 @@ export class FolderUploadService {
     return ARCHIVE.test(file.name)
   }
 
+  /** Whether the files go through the dialog: a single document need not. */
+  static needsDialog(files: File[]): boolean {
+    return files.length > 1 || files.some(FolderUploadService.isArchive)
+  }
+
   /**
-   * @param files archives are imported, the others are uploaded as documents.
+   * @param files archives are imported one by one, the others as one group.
    * @param initial the folder proposed; undefined to propose none.
    */
   open(
@@ -28,7 +33,21 @@ export class FolderUploadService {
     folders: Array<Extract<ImportSource, { kind: 'folder' }>>,
     initial?: number | null
   ): Promise<void> {
+    const loose = files.filter((file) => !FolderUploadService.isArchive(file))
     const sources: ImportSource[] = [
+      ...(loose.length
+        ? [
+            {
+              kind: 'folder' as const,
+              loose: true,
+              name:
+                loose.length === 1
+                  ? loose[0].name
+                  : $localize`:@@folder.upload.group:Documents: ${loose.length}`,
+              files: loose.map((file) => ({ file, path: '' })),
+            },
+          ]
+        : []),
       ...files
         .filter(FolderUploadService.isArchive)
         .map((file): ImportSource => ({ kind: 'zip', file })),
@@ -41,10 +60,11 @@ export class FolderUploadService {
       ariaLabelledBy: 'folder-import-title',
     })
     modal.componentInstance.sources = sources
-    modal.componentInstance.files = files.filter(
-      (file) => !FolderUploadService.isArchive(file)
-    )
-    modal.componentInstance.initial = initial
+    // Documents need no folder, so the top level will do unless one is open.
+    modal.componentInstance.initial =
+      initial === undefined && loose.length === files.length && !folders.length
+        ? null
+        : initial
     return modal.result.then(
       () => undefined,
       () => undefined

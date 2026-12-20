@@ -1616,7 +1616,8 @@ See [Folders](folders.md) for what these apply to.
 
 #### [`PAPERLESS_CONSUMER_ZIP_MAX_FILES=<num>`](#PAPERLESS_CONSUMER_ZIP_MAX_FILES) {#PAPERLESS_CONSUMER_ZIP_MAX_FILES}
 
-: The most files imported from one ZIP archive.
+: The most files imported from one ZIP archive that is unpacked without a preview: sent
+to the API, by mail or through the consumption folder.
 
     Defaults to 5000.
 
@@ -1642,7 +1643,8 @@ it is unpacked.
 
 #### [`PAPERLESS_FOLDER_IMPORT_MAX_FILES=<num>`](#PAPERLESS_FOLDER_IMPORT_MAX_FILES) {#PAPERLESS_FOLDER_IMPORT_MAX_FILES}
 
-: The most files of a folder uploaded as a whole from the browser.
+: The most files of one import with a preview: a ZIP archive, or one part of a folder.
+Folders with more files are split into parts by the browser.
 
     Defaults to 20000.
 
@@ -1658,6 +1660,32 @@ interrupted one while nothing happens.
 : When expired folders are deleted from the trash and abandoned imports are closed.
 
     Defaults to `30 1 * * *`, once per day. `disable` turns it off.
+
+#### [`PAPERLESS_CONSUMER_AUTO_RETRIES=<num>`](#PAPERLESS_CONSUMER_AUTO_RETRIES) {#PAPERLESS_CONSUMER_AUTO_RETRIES}
+
+: How often a file is processed again by itself when the server or a service was the cause
+of the failure, not the file. 0 turns it off.
+
+    Defaults to 3.
+
+#### [`PAPERLESS_CONSUMER_AUTO_RETRY_DELAY=<seconds>`](#PAPERLESS_CONSUMER_AUTO_RETRY_DELAY) {#PAPERLESS_CONSUMER_AUTO_RETRY_DELAY}
+
+: How long to wait before the first of them. Each further one waits four times as long.
+
+    Defaults to 15.
+
+#### [`PAPERLESS_WORKER_TASKS_PER_PROCESS=<num>`](#PAPERLESS_WORKER_TASKS_PER_PROCESS) {#PAPERLESS_WORKER_TASKS_PER_PROCESS}
+
+: How many files a worker process handles before it is replaced by a new one. 1 uses the
+least memory and is much slower with many small files.
+
+    Defaults to 50.
+
+#### [`PAPERLESS_WORKER_PROCESS_MAX_MB=<num>`](#PAPERLESS_WORKER_PROCESS_MAX_MB) {#PAPERLESS_WORKER_PROCESS_MAX_MB}
+
+: A worker process that has grown beyond this is replaced after the file it is working on.
+
+    Defaults to 1500.
 
 ## Binaries
 

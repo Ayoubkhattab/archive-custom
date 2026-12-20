@@ -272,16 +272,18 @@ def parse_date_generator(filename, text) -> Iterator[datetime.datetime]:
     Returns the date of the document.
     """
 
+    @lru_cache(maxsize=1)
+    def __languages() -> list[str]:
+        # Asks the database: once for the document, not for each of its dates.
+        return settings.DATE_PARSER_LANGUAGES or ocr_to_dateparser_languages(
+            OcrConfig().language,
+        )
+
     def __parser(ds: str, date_order: str) -> datetime.datetime:
         """
         Call dateparser.parse with a particular date ordering
         """
         import dateparser
-
-        ocr_config = OcrConfig()
-        languages = settings.DATE_PARSER_LANGUAGES or ocr_to_dateparser_languages(
-            ocr_config.language,
-        )
 
         return dateparser.parse(
             ds,
@@ -291,7 +293,7 @@ def parse_date_generator(filename, text) -> Iterator[datetime.datetime]:
                 "RETURN_AS_TIMEZONE_AWARE": True,
                 "TIMEZONE": settings.TIME_ZONE,
             },
-            locales=languages,
+            locales=__languages(),
         )
 
     def __filter(date: datetime.datetime) -> datetime.datetime | None:

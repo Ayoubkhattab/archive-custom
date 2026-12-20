@@ -1061,7 +1061,16 @@ CELERY_WORKER_CONCURRENCY: Final[int] = (
     else __get_int("PAPERLESS_TASK_WORKERS", 1)
 )
 TASK_WORKERS = CELERY_WORKER_CONCURRENCY
-CELERY_WORKER_MAX_TASKS_PER_CHILD = 1
+# A new process for every file costs more than reading a small one: reusing them
+# is about five times as fast. Replaced now and then, and when one has grown, as
+# libraries may not give back all of their memory.
+CELERY_WORKER_MAX_TASKS_PER_CHILD: Final[int] = __get_int(
+    "PAPERLESS_WORKER_TASKS_PER_PROCESS",
+    50,
+)
+CELERY_WORKER_MAX_MEMORY_PER_CHILD: Final[int] = (
+    __get_int("PAPERLESS_WORKER_PROCESS_MAX_MB", 1500) * 1024
+)
 # Documents take minutes, so a worker reserves only what it is about to start.
 CELERY_WORKER_PREFETCH_MULTIPLIER = 1
 CELERY_WORKER_SEND_TASK_EVENTS = True
@@ -1114,6 +1123,13 @@ if IMAGES_ENABLED and _image_sweep_cron != "disable":
         "schedule": crontab(_m, _h, _dow, _dom, _mon),
         "options": {"expires": 29.0 * 60.0},
     }
+
+# Files interrupted by a restart (documents.tasks.rescue_files)
+CELERY_BEAT_SCHEDULE["Rescue interrupted files"] = {
+    "task": "documents.tasks.rescue_files",
+    "schedule": crontab(minute="*/5"),
+    "options": {"expires": 4.0 * 60.0},
+}
 
 # Expired folders in the trash and abandoned uploads (documents.tasks.folder_upkeep)
 _folder_upkeep_cron = os.getenv("PAPERLESS_FOLDER_UPKEEP_TASK_CRON", "30 1 * * *")
@@ -1247,6 +1263,19 @@ CONSUMER_STORE_UNREADABLE: Final[bool] = __get_boolean(
     "PAPERLESS_CONSUMER_STORE_UNREADABLE",
     "YES",
 )
+
+# How often a file is processed again by itself when the server or a service was
+# the cause: the connection to the database was lost, Tika was restarting...
+CONSUMER_AUTO_RETRIES: Final[int] = __get_int("PAPERLESS_CONSUMER_AUTO_RETRIES", 3)
+# Seconds until the first of them, four times as long until each further one.
+CONSUMER_AUTO_RETRY_DELAY: Final[int] = __get_int(
+    "PAPERLESS_CONSUMER_AUTO_RETRY_DELAY",
+    15,
+)
+
+# A file that has been waiting or processed for this many seconds, and that no
+# worker knows of, was interrupted and is processed again.
+CONSUMER_RESCUE_AFTER: Final[int] = __get_int("PAPERLESS_CONSUMER_RESCUE_AFTER", 300)
 
 # A ZIP archive is unpacked: every file in it becomes a document, filed in a
 # folder tree that mirrors the archive's own folders.

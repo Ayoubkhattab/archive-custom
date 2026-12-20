@@ -83,22 +83,32 @@ def generate_unique_filename(doc, *, archive_filename=False) -> Path:
         if simple_pdf_name == old_filename or not (root / simple_pdf_name).exists():
             return simple_pdf_name
 
-    counter = 0
+    names: dict[int, Path] = {}
 
-    while True:
-        new_filename = generate_filename(
+    def is_free(counter: int) -> bool:
+        name = names[counter] = generate_filename(
             doc,
             counter=counter,
             archive_filename=archive_filename,
         )
-        if new_filename == old_filename:
-            # still the same as before.
-            return new_filename
+        # Its own name, unchanged, is as good as a free one.
+        return name == old_filename or not (root / name).exists()
 
-        if (root / new_filename).exists():
-            counter += 1
+    if is_free(0):
+        return names[0]
+    # Trying one number after the other takes longer with every further file of
+    # the same name, such as "scan.pdf" in a thousand folders. The numbers in use
+    # have no gaps as a rule: find a free one in great steps, then the first one.
+    taken, free = 0, 1
+    while not is_free(free):
+        taken, free = free, free * 2
+    while free - taken > 1:
+        middle = (taken + free) // 2
+        if is_free(middle):
+            free = middle
         else:
-            return new_filename
+            taken = middle
+    return names[free]
 
 
 def format_filename(document: Document, template_str: str) -> str | None:

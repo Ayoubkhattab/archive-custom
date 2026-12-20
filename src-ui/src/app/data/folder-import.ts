@@ -11,12 +11,22 @@ export type FolderImportStatus =
   | 'cancelled'
   | 'rolled_back'
 
+/** What every file of an import gets. */
+export interface SharedMetadata {
+  document_type?: number | null
+  correspondent?: number | null
+  classification?: number | null
+  storage_path?: number | null
+  tags?: number[]
+}
+
 export interface FolderImportOptions {
   keep_root: boolean
   include_junk: boolean
   include_empty_folders: boolean
   on_conflict: ConflictPolicy
   keep_duplicates: boolean
+  metadata?: SharedMetadata
 }
 
 export interface FolderImport extends FolderImportOptions {

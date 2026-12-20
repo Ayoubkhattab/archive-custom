@@ -5,8 +5,6 @@
       @if (sources.length > 1) {
         <small class="text-muted">({{ index + 1 }}/{{ sources.length }})</small>
       }
-    } @else {
-      <ng-container i18n="@@folder.upload.title">Upload files</ng-container>
     }
   </h4>
   <button type="button" class="btn-close" aria-label="Close" i18n-aria-label (click)="activeModal.close()"></button>
@@ -24,6 +22,22 @@
           <ng-container i18n="@@folder.import.noDestination">No destination chosen yet.</ng-container>
         }
       </div>
+      <fieldset class="border rounded p-3 mt-3">
+        <legend class="h6 float-none w-auto px-2 mb-0" i18n="@@folder.import.shared">Classification for all files (optional)</legend>
+        <p class="small text-muted mb-2" i18n="@@folder.import.sharedHint">What you choose applies to every file. What you leave empty is found for each file by itself.</p>
+        <div class="row">
+          <div class="col-md-6">
+            <pngx-input-select [items]="documentTypes" i18n-title title="Document type" name="document_type" [allowNull]="true" [(ngModel)]="metadata.document_type" [hideAddButton]="true"></pngx-input-select>
+            <pngx-input-select [items]="correspondents" i18n-title title="Correspondent" name="correspondent" [allowNull]="true" [(ngModel)]="metadata.correspondent" [hideAddButton]="true"></pngx-input-select>
+          </div>
+          <div class="col-md-6">
+            <pngx-input-select [items]="classifications" i18n-title="@@folder.import.classification" title="Classification" name="classification" [allowNull]="true" [(ngModel)]="metadata.classification" [hideAddButton]="true"></pngx-input-select>
+            @if (canTag) {
+              <pngx-input-tags name="tags" [(ngModel)]="metadata.tags" [allowCreate]="false" [hideAddButton]="true"></pngx-input-tags>
+            }
+          </div>
+        </div>
+      </fieldset>
     }
 
     @case ('reading') {
@@ -39,6 +53,9 @@
       <div class="progress mb-2" role="progressbar" [attr.aria-valuenow]="percent" aria-valuemin="0" aria-valuemax="100" aria-label="Progress" i18n-aria-label="@@folder.import.progress">
         <div class="progress-bar" [style.width.%]="percent"></div>
       </div>
+      @if (source?.kind === 'folder' && preparing > 1) {
+        <small class="text-muted" i18n="@@folder.import.preparingPart">Part {{ preparing }}</small>
+      }
       @if (upload) {
         <small class="text-muted">{{ upload.status.message }}</small>
       } @else if (current?.current_file) {
@@ -53,6 +70,9 @@
           @if (preview.new_segments.length) {
             <span class="badge text-bg-success ms-1" i18n="@@folder.import.newSegments">New folders on the way: {{ preview.new_segments.length }}</span>
           }
+          @if (metadataText) {
+            <div><strong i18n="@@folder.import.sharedChosen">For all files:</strong> {{ metadataText }}</div>
+          }
         </div>
 
         <div class="d-flex flex-wrap gap-4 mb-3">
@@ -66,20 +86,40 @@
           }
         </div>
 
+        @if (parts.length > 1) {
+          <p class="small" i18n="@@folder.import.inParts">This is a large folder. It is uploaded in {{ parts.length }} parts, one after the other, by itself.</p>
+        }
+        @if (leftOutCount) {
+          <div class="alert alert-warning py-2 px-3">
+            <ng-container i18n="@@folder.import.programs">Files of programs and the system: {{ leftOutCount }}</ng-container>
+            <small class="d-block">
+              @for (entry of leftOut.slice(0, 6); track entry.name) {
+                <span class="me-3"><bdi>{{ entry.name }}</bdi> ({{ entry.count | number }})</span>
+              }
+            </small>
+            <div class="form-check mt-1">
+              <input class="form-check-input" type="checkbox" id="include-programs" [disabled]="busy" [ngModel]="includePrograms" (ngModelChange)="setIncludePrograms($event)">
+              <label class="form-check-label" for="include-programs" i18n="@@folder.import.includePrograms">Upload them too. They are normally of no use in an archive and take a long time.</label>
+            </div>
+          </div>
+        }
+
         <div class="row g-3">
           <div class="col-lg-6">
             <h6 i18n="@@folder.import.options">Options</h6>
-            <fieldset class="mb-2" [disabled]="busy">
-              <legend class="visually-hidden" i18n="@@folder.import.rootQuestion">The main folder of the archive</legend>
-              <div class="form-check">
-                <input class="form-check-input" type="radio" name="keep-root" id="keep-root" [value]="true" [ngModel]="preview.keep_root" (ngModelChange)="setOption('keep_root', true)">
-                <label class="form-check-label" for="keep-root" i18n="@@folder.import.keepRoot">Keep its main folder as a subfolder of the destination (recommended)</label>
-              </div>
-              <div class="form-check">
-                <input class="form-check-input" type="radio" name="keep-root" id="contents-only" [value]="false" [ngModel]="preview.keep_root" (ngModelChange)="setOption('keep_root', false)">
-                <label class="form-check-label" for="contents-only" i18n="@@folder.import.contentsOnly">Put the contents directly into the destination</label>
-              </div>
-            </fieldset>
+            @if (!loose) {
+              <fieldset class="mb-2" [disabled]="busy">
+                <legend class="visually-hidden" i18n="@@folder.import.rootQuestion">The main folder of the archive</legend>
+                <div class="form-check">
+                  <input class="form-check-input" type="radio" name="keep-root" id="keep-root" [value]="true" [ngModel]="preview.keep_root" (ngModelChange)="setOption('keep_root', true)">
+                  <label class="form-check-label" for="keep-root" i18n="@@folder.import.keepRoot">Keep its main folder as a subfolder of the destination (recommended)</label>
+                </div>
+                <div class="form-check">
+                  <input class="form-check-input" type="radio" name="keep-root" id="contents-only" [value]="false" [ngModel]="preview.keep_root" (ngModelChange)="setOption('keep_root', false)">
+                  <label class="form-check-label" for="contents-only" i18n="@@folder.import.contentsOnly">Put the contents directly into the destination</label>
+                </div>
+              </fieldset>
+            }
             <label class="form-label small mb-1" for="on-conflict" i18n="@@folder.import.onConflict">If a name is taken</label>
             <select id="on-conflict" class="form-select form-select-sm mb-2" [disabled]="busy" [ngModel]="preview.on_conflict" (ngModelChange)="setOption('on_conflict', $event)">
               @for (option of policies; track option) {
@@ -90,38 +130,44 @@
               <input class="form-check-input" type="checkbox" id="keep-duplicates" [disabled]="busy" [ngModel]="preview.keep_duplicates" (ngModelChange)="setOption('keep_duplicates', $event)">
               <label class="form-check-label" for="keep-duplicates" i18n="@@folder.import.keepDuplicates">Also add files the archive already has</label>
             </div>
-            <div class="form-check">
-              <input class="form-check-input" type="checkbox" id="empty-folders" [disabled]="busy" [ngModel]="preview.include_empty_folders" (ngModelChange)="setOption('include_empty_folders', $event)">
-              <label class="form-check-label" for="empty-folders" i18n="@@folder.import.emptyFolders">Create empty folders too</label>
-            </div>
-            <div class="form-check">
-              <input class="form-check-input" type="checkbox" id="include-junk" [disabled]="busy" [ngModel]="preview.include_junk" (ngModelChange)="setOption('include_junk', $event)">
-              <label class="form-check-label" for="include-junk" i18n="@@folder.import.junk">Include system files (__MACOSX, .DS_Store, Thumbs.db)</label>
-            </div>
+            @if (!loose) {
+              <div class="form-check">
+                <input class="form-check-input" type="checkbox" id="empty-folders" [disabled]="busy" [ngModel]="preview.include_empty_folders" (ngModelChange)="setOption('include_empty_folders', $event)">
+                <label class="form-check-label" for="empty-folders" i18n="@@folder.import.emptyFolders">Create empty folders too</label>
+              </div>
+            }
+            @if (source?.kind === 'zip') {
+              <div class="form-check">
+                <input class="form-check-input" type="checkbox" id="include-junk" [disabled]="busy" [ngModel]="preview.include_junk" (ngModelChange)="setOption('include_junk', $event)">
+                <label class="form-check-label" for="include-junk" i18n="@@folder.import.junk">Include files of programs and the system (node_modules, .git, __MACOSX, Thumbs.db)</label>
+              </div>
+            }
           </div>
 
-          <div class="col-lg-6">
-            <h6 i18n="@@folder.import.result">Folders afterwards</h6>
-            <ul class="preview-tree border rounded list-unstyled mb-0" tabindex="0" aria-label="Folders afterwards" i18n-aria-label="@@folder.import.result">
-              @for (folder of folders; track folder.path.join('/')) {
-                <li [style.padding-inline-start.rem]="folder.path.length * 1">
-                  <i-bs width="1em" height="1em" name="folder-fill" class="text-warning"></i-bs>
-                  <bdi>{{ folder.path[folder.path.length - 1] }}</bdi>
-                  @if (folder.new) {
-                    <span class="badge text-bg-success" i18n="@@folder.new">new</span>
-                  }
-                  @if (folder.files) {
-                    <small class="text-muted" i18n="@@folder.import.folderFiles">files: {{ folder.files }}</small>
-                  }
-                </li>
-              } @empty {
-                <li class="text-muted small p-2" i18n="@@folder.import.noFolders">No folder is created.</li>
-              }
-              @if (hiddenFolders > 0) {
-                <li><button type="button" class="btn btn-link btn-sm" (click)="showAllFolders = true" i18n="@@folder.import.showAll">Show {{ hiddenFolders }} more</button></li>
-              }
-            </ul>
-          </div>
+          @if (!loose || folders.length) {
+            <div class="col-lg-6">
+              <h6 i18n="@@folder.import.result">Folders afterwards</h6>
+              <ul class="preview-tree border rounded list-unstyled mb-0" tabindex="0" aria-label="Folders afterwards" i18n-aria-label="@@folder.import.result">
+                @for (folder of folders; track folder.path.join('/')) {
+                  <li [style.padding-inline-start.rem]="folder.path.length * 1">
+                    <i-bs width="1em" height="1em" name="folder-fill" class="text-warning"></i-bs>
+                    <bdi>{{ folder.path[folder.path.length - 1] }}</bdi>
+                    @if (folder.new) {
+                      <span class="badge text-bg-success" i18n="@@folder.new">new</span>
+                    }
+                    @if (folder.files) {
+                      <small class="text-muted" i18n="@@folder.import.folderFiles">files: {{ folder.files }}</small>
+                    }
+                  </li>
+                } @empty {
+                  <li class="text-muted small p-2" i18n="@@folder.import.noFolders">No folder is created.</li>
+                }
+                @if (hiddenFolders > 0) {
+                  <li><button type="button" class="btn btn-link btn-sm" (click)="showAllFolders = true" i18n="@@folder.import.showAll">Show {{ hiddenFolders }} more</button></li>
+                }
+              </ul>
+            </div>
+          }
         </div>
 
         @if (issues.length) {
@@ -205,6 +251,9 @@
       <div class="d-flex flex-wrap gap-3 small text-muted">
         <span i18n="@@folder.import.filesDone">Files: {{ current.files_done }} of {{ current.files_total }}</span>
         <span>{{ formatBytes(current.bytes_done) }} / {{ formatBytes(current.bytes_total) }}</span>
+        @if (parts.length > 1) {
+          <span i18n="@@folder.import.part">Part {{ run.at + 1 > parts.length ? parts.length : run.at + 1 }} of {{ parts.length }}</span>
+        }
         <span i18n="@@folder.import.foldersCreated">Folders created: {{ current.created_folders.length }}</span>
       </div>
       @if (current.current_file) {
@@ -239,9 +288,14 @@
             <li><i-bs name="x-circle" class="text-muted"></i-bs>&nbsp;<ng-container i18n="@@folder.import.countCancelled">Cancelled: {{ count('cancelled') }}</ng-container></li>
           }
         </ul>
-        <a class="btn btn-sm btn-outline-secondary" [href]="reportUrl" download>
-          <i-bs width="1em" height="1em" name="download"></i-bs>&nbsp;<ng-container i18n="@@folder.import.report">Report for every file (CSV)</ng-container>
-        </a>
+        @for (url of reports; track url; let i = $index) {
+          <a class="btn btn-sm btn-outline-secondary me-1 mb-1" [href]="url" download>
+            <i-bs width="1em" height="1em" name="download"></i-bs>&nbsp;<ng-container i18n="@@folder.import.report">Report for every file (CSV)</ng-container>
+            @if (reports.length > 1) {
+              ({{ i + 1 }})
+            }
+          </a>
+        }
       }
     }
   }
@@ -255,11 +309,7 @@
     @case ('destination') {
       <button type="button" class="btn btn-outline-secondary" (click)="activeModal.dismiss()" i18n="@@folder.cancel">Cancel</button>
       <button type="button" class="btn btn-primary" [disabled]="!destination || busy" (click)="confirmDestination()">
-        @if (sources.length) {
-          <ng-container i18n="@@folder.import.toPreview">Confirm the destination and preview</ng-container>
-        } @else {
-          <ng-container i18n="@@folder.upload.start">Upload here</ng-container>
-        }
+        <ng-container i18n="@@folder.import.toPreview">Confirm the destination and preview</ng-container>
       </button>
     }
     @case ('reading') {

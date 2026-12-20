@@ -145,6 +145,8 @@ class UploadJob {
   state: UploadState = 'running'
   /** Ends the requests of the current run. */
   stop$ = new Subject<void>()
+  /** How often a small file was sent again after the connection was lost. */
+  attempts = 0
   /** On the server, for a file sent in chunks. */
   sessionId?: string
   /** For a file of a folder: its line in the folder's list of failures. */
@@ -181,6 +183,13 @@ export interface ArchiveUpload {
   cancel: () => void
 }
 
+/** The files of an import being sent, see `uploadImportedFolder`. */
+export interface FolderSending {
+  /** When nothing is left to send: every file has arrived or has failed. */
+  sent: Promise<void>
+  cancel: () => void
+}
+
 export interface UploadOptions {
   /** Id of the folder the file is filed in. */
   folder?: number
@@ -214,6 +223,7 @@ export class UploadDocumentsService {
   /** Files not yet handed over, including failed ones that can be sent again. */
   private jobs = new Set<UploadJob>()
   private guarded = false
+  private waiting: { status: FileStatus; resolve: () => void }[] = []
 
   private readonly beforeUnload = (event: BeforeUnloadEvent) => {
     // Leaving the page stops the upload (it can be resumed later).
@@ -316,9 +326,12 @@ export class UploadDocumentsService {
    * Sends the files of a folder whose import was confirmed. Where each one goes
    * is known to the server by its `import_item`.
    */
-  public uploadImportedFolder(folderImport: FolderImport, files: FolderFile[]) {
+  public uploadImportedFolder(
+    folderImport: FolderImport,
+    files: FolderFile[]
+  ): FolderSending {
     const uploads = folderImport.uploads ?? []
-    if (!uploads.length) return
+    if (!uploads.length) return { sent: Promise.resolve(), cancel: () => {} }
     const status = this.websocketStatusService.newFileUpload(
       folderImport.source_name
     )
@@ -340,6 +353,29 @@ export class UploadDocumentsService {
       fileStatus.filename = file.name
       this.start(new UploadJob(file, fileStatus, { import_item }, folder))
     }
+    return {
+      sent: new Promise((resolve) => {
+        this.waiting.push({ status, resolve })
+        this.settle()
+      }),
+      cancel: () => this.cancel(status),
+    }
+  }
+
+  /** Tells who waits for a folder that all of its files are dealt with. */
+  private settle() {
+    if (!this.waiting.length) return
+    this.waiting = this.waiting.filter(({ status, resolve }) => {
+      for (const job of this.jobs) {
+        if (
+          job.shown === status &&
+          (job.state === 'running' || job.state === 'paused')
+        )
+          return true
+      }
+      resolve()
+      return false
+    })
   }
 
   private jobsOf(status: FileStatus, ...states: UploadState[]): UploadJob[] {
@@ -441,6 +477,7 @@ export class UploadDocumentsService {
     job.state = 'running'
     job.stop$ = new Subject<void>()
     job.failure = undefined
+    job.attempts = 0
     this.jobs.add(job)
     this.guardPage()
     if (job.received || job.file.size > this.chunkedThreshold) {
@@ -486,9 +523,42 @@ export class UploadDocumentsService {
               this.finish(job, event.body['task_id'] ?? event.body.toString())
             }
           },
-          error: (error) => this.failFromHttpError(job, error),
+          error: (error) => void this.sendAgainOrFail(job, stop$, error),
         })
     })
+  }
+
+  /**
+   * A file of an import is known to the server by its `import_item`: sending it
+   * twice does no harm, so after a lost connection that happens by itself.
+   */
+  private async sendAgainOrFail(
+    job: UploadJob,
+    stop$: Subject<void>,
+    error: HttpErrorResponse
+  ) {
+    if (
+      !job.metadata['import_item'] ||
+      !this.isRetryable(error) ||
+      job.attempts >= this.maxRetries
+    ) {
+      this.failFromHttpError(job, error)
+      return
+    }
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      job.shown.message = $localize`:@@upload.chunked.offline:No connection. The upload continues when it is back...`
+      await waitForOnline()
+    } else {
+      job.shown.message = $localize`:@@upload.chunked.retrying:Connection lost, retrying...`
+      await sleep(
+        Math.min(
+          this.retryMaxDelayMs,
+          this.retryBaseDelayMs * 2 ** job.attempts++
+        )
+      )
+    }
+    // Not if it was paused, cancelled or started again meanwhile.
+    if (job.stop$ === stop$ && job.state === 'running') this.uploadWhole(job)
   }
 
   private reportUpload(job: UploadJob, speed: SpeedMeter, loaded: number) {
@@ -790,6 +860,7 @@ export class UploadDocumentsService {
 
   /** Warns before the page is left while files are still to be sent. */
   private guardPage() {
+    this.settle()
     const unfinished = [...this.jobs].some(
       (job) => job.state === 'running' || job.state === 'paused'
     )

@@ -181,23 +181,27 @@ def _finishing(
     Whichever way the file ends: counts it towards the progress of its archive
     or folder and removes the directory it was waiting in.
     """
-    failed, last = True, False
+    failed, last, postponed = True, False, False
     try:
         yield
         failed = False
+    except upload_queue.PostponedError:
+        postponed = True
+        raise
     finally:
-        if input_doc.batch:
+        if input_doc.batch and not postponed:
             last = batches.finish_member(
                 status_mgr,
                 input_doc.batch,
                 task_id,
                 failed=failed,
             )
-        folder_import.finish_item(
-            import_item_id,
-            failed=failed,
-            reason=status_mgr.failure,
-        )
+        if not postponed:
+            folder_import.finish_item(
+                import_item_id,
+                failed=failed,
+                reason=status_mgr.failure,
+            )
         # Only empty ones: a file that could not be consumed is kept.
         directory = input_doc.original_file.parent
         with suppress(OSError):
@@ -292,7 +296,7 @@ def consume_file(
     input_doc: ConsumableDocument,
     overrides: DocumentMetadataOverrides | None = None,
 ):
-    if not upload_queue.claim(self.request.id):
+    if not upload_queue.claim_when_possible(self.request.id, input_doc, overrides):
         # Cancelled while it waited, or already run from another queue.
         logger.info(f"Skipping {input_doc.original_file.name}: no longer wanted")
         raise Ignore
@@ -370,6 +374,14 @@ def consume_file(
                 raise Ignore from None
 
             except Exception as e:
+                if upload_queue.postpone(self.request.id, input_doc, overrides, e):
+                    status_mgr.send_progress(
+                        ProgressStatusOptions.WORKING,
+                        "waiting_to_retry",
+                        0,
+                        100,
+                    )
+                    raise upload_queue.PostponedError from None
                 logger.exception(f"{plugin_name} failed: {e}")
                 status_mgr.send_progress(ProgressStatusOptions.FAILED, f"{e}", 100, 100)
                 raise
@@ -601,6 +613,14 @@ def fill_document_sizes():
     """
     if folder_operations.fill_document_sizes():
         fill_document_sizes.delay()
+
+
+@shared_task
+def rescue_files():
+    """Every few minutes: files a restart has interrupted."""
+    rescued = upload_queue.rescue()
+    settled = folder_import.settle_finished()
+    return f"{rescued} file(s) put back into the queue, {settled} noted as finished"
 
 
 @shared_task

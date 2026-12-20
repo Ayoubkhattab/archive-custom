@@ -34,8 +34,8 @@ export class UploadFileWidgetComponent extends ComponentWithPermissions {
       const file = input.files.item(i)
       if (file) files.push(file)
     }
-    if (files.some(FolderUploadService.isArchive)) {
-      // Where an archive goes has to be chosen first.
+    if (FolderUploadService.needsDialog(files)) {
+      // Where they go and how they are classified is chosen once for all.
       void this.folderUploadService.open(files, [])
     } else {
       files.forEach((file) => this.uploadDocumentsService.uploadFile(file))

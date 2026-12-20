@@ -55,6 +55,27 @@ _FLAG_UTF8 = 0x800
 
 IGNORED_DIRECTORIES = frozenset({"__macosx", ".git", ".svn", "@eadir"})
 IGNORED_FILES = frozenset({".ds_store", "thumbs.db", "desktop.ini"})
+# What programming tools download or generate, often tens of thousands of files.
+# Only names nobody gives a folder of documents ("build" or "dist" might be).
+# Left out only where the user sees it and can choose otherwise. Mirrored in
+# src-ui/src/app/utils/folder-import-parts.ts.
+GENERATED_DIRECTORIES = frozenset(
+    {
+        "node_modules",
+        "bower_components",
+        ".next",
+        ".nuxt",
+        ".turbo",
+        ".cache",
+        ".gradle",
+        ".venv",
+        ".tox",
+        "__pycache__",
+        ".pytest_cache",
+        ".mypy_cache",
+        ".ruff_cache",
+    },
+)
 
 # Entries that make a ZIP an Office or OpenDocument file, an EPUB, a JAR...
 # rather than an archive of documents.
@@ -176,6 +197,11 @@ def is_junk(parts: list[str]) -> bool:
     name = parts[-1].lower()
     # "._report.pdf" is macOS metadata about "report.pdf", not a document.
     return name in IGNORED_FILES or name.startswith(("._", "~$"))
+
+
+def is_generated(parts: list[str]) -> bool:
+    """Files of programming tools, see GENERATED_DIRECTORIES."""
+    return any(p.lower() in GENERATED_DIRECTORIES for p in parts[:-1])
 
 
 def is_encrypted(info: zipfile.ZipInfo) -> bool:

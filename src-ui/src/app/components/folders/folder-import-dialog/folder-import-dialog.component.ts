@@ -3,15 +3,33 @@ import { Component, inject, OnDestroy, OnInit } from '@angular/core'
 import { FormsModule } from '@angular/forms'
 import { NgbActiveModal, NgbPaginationModule } from '@ng-bootstrap/ng-bootstrap'
 import { NgxBootstrapIconsModule } from 'ngx-bootstrap-icons'
-import { firstValueFrom } from 'rxjs'
+import { firstValueFrom, Observable } from 'rxjs'
+import { Correspondent } from 'src/app/data/correspondent'
+import { DocumentClassification } from 'src/app/data/document-classification'
+import { DocumentType } from 'src/app/data/document-type'
 import {
   FINISHED_IMPORT,
   FolderImport,
   FolderImportFile,
   FolderImportOptions,
   FolderImportPreview,
+  SharedMetadata,
 } from 'src/app/data/folder-import'
 import { ConflictPolicy, FolderDestination } from 'src/app/data/folder-tree'
+import { ObjectWithId } from 'src/app/data/object-with-id'
+import { Results } from 'src/app/data/results'
+import {
+  PermissionAction,
+  PermissionsService,
+  PermissionType,
+} from 'src/app/services/permissions.service'
+import { CorrespondentService } from 'src/app/services/rest/correspondent.service'
+import { DocumentClassificationService } from 'src/app/services/rest/document-classification.service'
+import { DocumentTypeService } from 'src/app/services/rest/document-type.service'
+import {
+  FolderImportRunnerService,
+  ImportRun,
+} from 'src/app/services/folder-import-runner.service'
 import { FolderPlacesService } from 'src/app/services/folder-places.service'
 import {
   FolderImportService,
@@ -32,26 +50,47 @@ import {
   IMPORT_STATUS_LABELS,
 } from 'src/app/utils/folder-messages'
 import {
+  combineImports,
+  combinePreviews,
+  FILES_PER_PART,
+  splitIntoParts,
+  withoutProgramFiles,
+} from 'src/app/utils/folder-import-parts'
+import {
   folderNameError,
   folderPathText,
   splitFolderPath,
 } from 'src/app/utils/folder-names'
+import { SelectComponent } from '../../common/input/select/select.component'
+import { TagsComponent } from '../../common/input/tags/tags.component'
 import { FolderPickerComponent } from '../folder-picker/folder-picker.component'
 
 /** What the user chose to upload. */
 export type ImportSource =
   | { kind: 'zip'; file: File }
-  | { kind: 'folder'; name: string; files: FolderFile[] }
+  | {
+      kind: 'folder'
+      name: string
+      files: FolderFile[]
+      /** Documents chosen one by one: they have no folder of their own. */
+      loose?: boolean
+    }
 
 type Step = 'destination' | 'reading' | 'preview' | 'running' | 'finished'
 
 const POLL_MS = 1000
 const FILES_PER_PAGE = 50
 
+/** A file of the list, with the part of the import it belongs to. */
+type Row = FolderImportFile & { part: number }
+
 /**
  * Uploading an archive or a folder: where to, what will happen, then do it.
  * Several are gone through one after the other, with the same destination.
  * Closing the dialog while files are processed stops nothing.
+ *
+ * A large folder is split into parts that are planned and confirmed together;
+ * FolderImportRunnerService then sends one after the other.
  */
 @Component({
   selector: 'pngx-folder-import-dialog',
@@ -63,6 +102,8 @@ const FILES_PER_PAGE = 50
     FormsModule,
     NgbPaginationModule,
     NgxBootstrapIconsModule,
+    SelectComponent,
+    TagsComponent,
   ],
 })
 export class FolderImportDialogComponent implements OnInit, OnDestroy {
@@ -71,10 +112,13 @@ export class FolderImportDialogComponent implements OnInit, OnDestroy {
   private folderService = inject(FolderService)
   private places = inject(FolderPlacesService)
   private uploads = inject(UploadDocumentsService)
+  private runner = inject(FolderImportRunnerService)
+  private permissions = inject(PermissionsService)
+  private documentTypeService = inject(DocumentTypeService)
+  private correspondentService = inject(CorrespondentService)
+  private classificationService = inject(DocumentClassificationService)
 
   sources: ImportSource[] = []
-  /** Ordinary files chosen along with them. */
-  files: File[] = []
   /** The folder that was open; only a proposal until the user confirms. */
   initial: number | null | undefined
 
@@ -82,9 +126,27 @@ export class FolderImportDialogComponent implements OnInit, OnDestroy {
   index = 0
   destination: FolderDestination | null = null
   upload: ArchiveUpload | null = null
+  /** What is imported, as one, whether or not it is in parts. */
   current: FolderImport | null = null
+  parts: FolderImport[] = []
+  run: ImportRun | null = null
+  /** Files of programs and the system that are not even sent. */
+  leftOut: { name: string; count: number }[] = []
+  leftOutCount = 0
+  includePrograms = false
+  metadata: SharedMetadata = {
+    document_type: null,
+    correspondent: null,
+    classification: null,
+    tags: [],
+  }
+  documentTypes: DocumentType[] = []
+  correspondents: Correspondent[] = []
+  classifications: DocumentClassification[] = []
+  /** The part being prepared, while that takes a moment. */
+  preparing = 0
   preview: FolderImportPreview | null = null
-  rows: FolderImportFile[] = []
+  rows: Row[] = []
   rowCount = 0
   page = 1
   issue = 'any'
@@ -101,6 +163,8 @@ export class FolderImportDialogComponent implements OnInit, OnDestroy {
 
   private timer?: ReturnType<typeof setTimeout>
   private closed = false
+  private partFiles: FolderFile[][] = []
+  private previews: FolderImportPreview[] = []
 
   get source(): ImportSource | undefined {
     return this.sources[this.index]
@@ -120,7 +184,8 @@ export class FolderImportDialogComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
-    if (!this.sources.length && !this.files.length) this.activeModal.dismiss()
+    if (!this.sources.length) this.activeModal.dismiss()
+    this.loadChoices()
   }
 
   ngOnDestroy(): void {
@@ -132,9 +197,12 @@ export class FolderImportDialogComponent implements OnInit, OnDestroy {
 
   private discard(): void {
     this.upload?.cancel()
-    if (this.current && !FINISHED_IMPORT.includes(this.current.status)) {
-      this.imports.cancel(this.current.id).subscribe({ error: () => {} })
+    for (const part of this.parts) {
+      if (!FINISHED_IMPORT.includes(part.status)) {
+        this.imports.cancel(part.id).subscribe({ error: () => {} })
+      }
     }
+    this.parts = []
   }
 
   // ── 1. Where to ────────────────────────────────────────────────────────────
@@ -142,39 +210,66 @@ export class FolderImportDialogComponent implements OnInit, OnDestroy {
   async confirmDestination(): Promise<void> {
     if (!this.destination) return
     this.error = ''
-    if (this.files.length) {
-      // Ordinary files need no preview, only a folder that exists.
-      const folder = await this.existingFolder()
-      if (folder === undefined) return
-      this.files.forEach((file) =>
-        this.uploads.uploadFile(file, { folder: folder ?? undefined })
-      )
-      this.files = []
-      if (!this.sources.length) {
-        this.activeModal.close()
-        return
-      }
-    }
     await this.read()
   }
 
-  /** Creates what the user agreed to create; undefined if that failed. */
-  private async existingFolder(): Promise<number | null | undefined> {
-    this.busy = true
-    try {
-      let { id } = this.destination
-      for (const name of this.destination.segments) {
-        id = (await firstValueFrom(this.folderService.create(name, id))).id
-      }
-      this.destination = { ...this.destination, id, segments: [] }
-      if (id !== null) this.places.visited(id)
-      return id
-    } catch (error) {
-      this.error = folderErrorMessage(error)
-      return undefined
-    } finally {
-      this.busy = false
+  // ── The classification all files get ───────────────────────────────────────
+
+  private loadChoices(): void {
+    const load = <T extends ObjectWithId>(
+      type: PermissionType,
+      service: { listAll: () => Observable<Results<T>> },
+      done: (items: T[]) => void
+    ) => {
+      if (!this.permissions.currentUserCan(PermissionAction.View, type)) return
+      // Without one of the lists the others can still be used.
+      service
+        .listAll()
+        .subscribe({ next: ({ results }) => done(results), error: () => {} })
     }
+    load(
+      PermissionType.DocumentType,
+      this.documentTypeService,
+      (items) => (this.documentTypes = items)
+    )
+    load(
+      PermissionType.Correspondent,
+      this.correspondentService,
+      (items) => (this.correspondents = items)
+    )
+    load(
+      PermissionType.Document,
+      this.classificationService,
+      (items) => (this.classifications = items)
+    )
+  }
+
+  get canTag(): boolean {
+    return this.permissions.currentUserCan(
+      PermissionAction.View,
+      PermissionType.Tag
+    )
+  }
+
+  /** The choice in words, for the preview. */
+  get metadataText(): string {
+    const { document_type, correspondent, classification, tags } = this.metadata
+    const name = (items: { id?: number; name?: string }[], id: number) =>
+      items.find((item) => item.id === id)?.name
+    return [
+      name(this.documentTypes, document_type),
+      name(this.correspondents, correspondent),
+      name(this.classifications, classification),
+      tags?.length
+        ? $localize`:@@folder.import.tagCount:Tags: ${tags.length}`
+        : null,
+    ]
+      .filter(Boolean)
+      .join(' · ')
+  }
+
+  get loose(): boolean {
+    return this.source?.kind === 'folder' && !!this.source.loose
   }
 
   private get importDestination(): ImportDestination {
@@ -193,7 +288,9 @@ export class FolderImportDialogComponent implements OnInit, OnDestroy {
     const source = this.source
     this.step = 'reading'
     this.error = ''
-    this.current = this.preview = null
+    this.current = this.preview = this.run = null
+    this.parts = []
+    this.partFiles = []
     this.page = 1
     this.issue = 'any'
     try {
@@ -202,7 +299,9 @@ export class FolderImportDialogComponent implements OnInit, OnDestroy {
         const session = await this.upload.session
         this.upload = null
         this.current = await firstValueFrom(
-          this.imports.createFromUpload(session, this.importDestination)
+          this.imports.createFromUpload(session, this.importDestination, {
+            metadata: this.metadata,
+          })
         )
         while (this.current.status === 'analyzing') {
           await this.wait()
@@ -210,17 +309,9 @@ export class FolderImportDialogComponent implements OnInit, OnDestroy {
           this.current = await firstValueFrom(this.imports.get(this.current.id))
         }
       } else {
-        this.current = await firstValueFrom(
-          this.imports.createFromFolder(
-            source.name,
-            source.files.map(({ file, path }) => ({
-              path: `${path}/${file.name}`,
-              size: file.size,
-            })),
-            this.importDestination
-          )
-        )
+        await this.createParts(source)
       }
+      if (source.kind === 'zip') this.parts = [this.current]
       if (this.closed) {
         this.discard()
         return
@@ -232,12 +323,76 @@ export class FolderImportDialogComponent implements OnInit, OnDestroy {
       await this.loadPreview()
       this.step = 'preview'
     } catch (error) {
+      // Parts prepared before this one are of no use without it.
+      this.discard()
       if (this.closed) return
       this.error =
         error instanceof Error ? error.message : folderErrorMessage(error)
       this.upload = null
       this.step = 'destination'
     }
+  }
+
+  /** Registers the files of a folder, in parts if there are many. */
+  private async createParts(
+    source: Extract<ImportSource, { kind: 'folder' }>
+  ): Promise<void> {
+    const { own, left, leftCount } = withoutProgramFiles(source.files)
+    this.leftOut = left
+    this.leftOutCount = leftCount
+    const files = this.includePrograms ? source.files : own
+    if (!files.length) {
+      throw new Error(
+        $localize`:@@folder.import.onlyPrograms:This folder holds only files of programs and the system.`
+      )
+    }
+    let size = FILES_PER_PART
+    for (;;) {
+      try {
+        this.partFiles = splitIntoParts(files, size)
+        for (const [i, part] of this.partFiles.entries()) {
+          this.preparing = i + 1
+          this.parts.push(
+            await firstValueFrom(
+              this.imports.createFromFolder(
+                source.name,
+                part.map(({ file, path }) => ({
+                  path: path ? `${path}/${file.name}` : file.name,
+                  size: file.size,
+                })),
+                this.importDestination,
+                {
+                  include_junk: this.includePrograms,
+                  metadata: this.metadata,
+                  // Not into a folder named after the group.
+                  ...(source.loose ? { keep_root: false } : {}),
+                }
+              )
+            )
+          )
+          if (this.closed) return
+        }
+        break
+      } catch (error) {
+        // A server set to less: smaller parts.
+        const max = Number(error?.error?.max)
+        if (
+          error?.error?.code !== 'import_too_many_files' ||
+          !(max > 0 && max < size)
+        )
+          throw error
+        this.discard()
+        size = max
+      }
+    }
+    this.current = combineImports(this.parts)
+  }
+
+  /** Files of programs are not sent at all, so this starts over. */
+  async setIncludePrograms(value: boolean): Promise<void> {
+    this.includePrograms = value
+    this.discard()
+    await this.read()
   }
 
   private wait(): Promise<void> {
@@ -249,7 +404,14 @@ export class FolderImportDialogComponent implements OnInit, OnDestroy {
   // ── 3. What will happen ────────────────────────────────────────────────────
 
   private async loadPreview(): Promise<void> {
-    this.preview = await firstValueFrom(this.imports.preview(this.current.id))
+    const previews: FolderImportPreview[] = []
+    for (const [i, part] of this.parts.entries()) {
+      this.preparing = i + 1
+      previews.push(await firstValueFrom(this.imports.preview(part.id)))
+      if (this.closed) return
+    }
+    this.previews = previews
+    this.preview = combinePreviews(previews)
     if (this.issue !== 'any' && !this.preview.summary.issues[this.issue]) {
       this.issue = 'any'
     }
@@ -257,15 +419,46 @@ export class FolderImportDialogComponent implements OnInit, OnDestroy {
   }
 
   async loadRows(): Promise<void> {
+    // Every part fills whole pages of the list: that is simple, and nobody
+    // minds a shorter page between two of them.
+    const pages: number[] = []
+    for (const [i, part] of this.parts.entries()) {
+      if (this.parts.length === 1) break
+      pages[i] = this.affected(i)
+        ? Math.ceil(
+            (
+              await firstValueFrom(
+                this.imports.files(part.id, this.issue, 1, 1)
+              )
+            ).count / this.pageSize
+          )
+        : 0
+    }
+    let part = 0
+    let page = this.page
+    while (part < this.parts.length - 1 && page > pages[part]) {
+      page -= pages[part]
+      part++
+    }
     const { count, results } = await firstValueFrom(
-      this.imports.files(this.current.id, this.issue, this.page, this.pageSize)
+      this.imports.files(this.parts[part].id, this.issue, page, this.pageSize)
     )
-    this.rows = results
-    this.rowCount = count
+    this.rows = results.map((row) => ({ ...row, part }))
+    this.rowCount = pages.length
+      ? pages.reduce((sum, each) => sum + each, 0) * this.pageSize
+      : count
     if (!results.length && this.page > 1) {
       this.page = 1
       await this.loadRows()
     }
+  }
+
+  /** Whether a part has files for the list, as far as its preview tells. */
+  private affected(part: number): boolean {
+    const { issues, skipped } = this.previews[part].summary
+    return this.issue === 'any'
+      ? skipped > 0 || Object.keys(issues).length > 0
+      : !!issues[this.issue]
   }
 
   get issues(): { code: string; label: string; count: number }[] {
@@ -321,9 +514,11 @@ export class FolderImportDialogComponent implements OnInit, OnDestroy {
     key: K,
     value: FolderImportOptions[K]
   ): Promise<void> {
-    return this.change(() =>
-      firstValueFrom(this.imports.update(this.current.id, { [key]: value }))
-    )
+    return this.change(async () => {
+      for (const part of this.parts) {
+        await firstValueFrom(this.imports.update(part.id, { [key]: value }))
+      }
+    })
   }
 
   async showIssue(code: string): Promise<void> {
@@ -333,12 +528,12 @@ export class FolderImportDialogComponent implements OnInit, OnDestroy {
   }
 
   resolve(
-    row: FolderImportFile,
+    row: Row,
     resolution: ConflictPolicy | ''
   ): Promise<void> {
     return this.change(() =>
       firstValueFrom(
-        this.imports.resolve(this.current.id, [row.id], { resolution })
+        this.imports.resolve(this.parts[row.part].id, [row.id], { resolution })
       )
     )
   }
@@ -348,7 +543,7 @@ export class FolderImportDialogComponent implements OnInit, OnDestroy {
   }
 
   /** Puts a file into another folder below the destination. */
-  async map(row: FolderImportFile, path: string): Promise<void> {
+  async map(row: Row, path: string): Promise<void> {
     const names = splitFolderPath(path)
     const wrong = names.map(folderNameError).find(Boolean)
     if (wrong) {
@@ -358,7 +553,7 @@ export class FolderImportDialogComponent implements OnInit, OnDestroy {
     if (names.join('/') === (row.mapped_to ?? []).join('/')) return
     await this.change(() =>
       firstValueFrom(
-        this.imports.resolve(this.current.id, [row.id], {
+        this.imports.resolve(this.parts[row.part].id, [row.id], {
           mapped_to: names.length ? names : null,
         })
       )
@@ -374,11 +569,11 @@ export class FolderImportDialogComponent implements OnInit, OnDestroy {
   // ── 4. Doing it ────────────────────────────────────────────────────────────
 
   async commit(): Promise<void> {
-    const source = this.source
     this.busy = true
     this.error = ''
     try {
-      this.current = await firstValueFrom(this.imports.commit(this.current.id))
+      this.run = await this.runner.start(this.parts, this.partFiles)
+      this.parts = this.run.parts
     } catch (error) {
       this.error = folderErrorMessage(error)
       this.busy = false
@@ -386,28 +581,58 @@ export class FolderImportDialogComponent implements OnInit, OnDestroy {
     }
     this.busy = false
     this.step = 'running'
+    this.combine()
     if (this.current.destination !== null) {
       this.places.visited(this.current.destination)
     }
-    if (source.kind === 'folder') {
-      this.uploads.uploadImportedFolder(this.current, source.files)
-    }
-    this.folderService.noteChange()
     await this.follow()
   }
 
+  private combine(): void {
+    this.current = combineImports(
+      this.parts,
+      this.previews.map(({ summary }) => summary)
+    )
+  }
+
   private async follow(): Promise<void> {
-    while (!FINISHED_IMPORT.includes(this.current.status)) {
+    for (;;) {
+      await this.refreshParts()
+      if (this.run.error && !this.error) {
+        this.error = folderErrorMessage(this.run.error)
+      }
+      const open = this.parts.some(
+        (part) =>
+          !FINISHED_IMPORT.includes(part.status) &&
+          // After an error the remaining parts are not begun any more.
+          !(this.run.over && part.status === 'ready')
+      )
+      if (!open) break
       await this.wait()
       if (this.closed) return
-      try {
-        this.current = await firstValueFrom(this.imports.get(this.current.id))
-      } catch {
-        // The connection may come back; the import goes on without us.
-      }
     }
     this.step = 'finished'
     this.folderService.noteChange()
+  }
+
+  /** Asks about the parts that are at work. */
+  private async refreshParts(): Promise<void> {
+    for (const [i, part] of this.parts.entries()) {
+      if (part.status === 'ready' || (part.items && this.isOver(part))) continue
+      try {
+        const now = await firstValueFrom(this.imports.get(part.id))
+        // It may have been confirmed or cancelled while this was on its way.
+        if (this.parts[i].id === now.id) this.parts[i] = now
+      } catch {
+        // The connection may come back; the import goes on without us.
+      }
+      if (this.closed) return
+    }
+    this.combine()
+  }
+
+  private isOver(part: FolderImport): boolean {
+    return FINISHED_IMPORT.includes(part.status)
   }
 
   /** 0..100 of the stage it is in. */
@@ -423,7 +648,8 @@ export class FolderImportDialogComponent implements OnInit, OnDestroy {
 
   async cancelImport(): Promise<void> {
     try {
-      this.current = await firstValueFrom(this.imports.cancel(this.current.id))
+      await this.runner.stop(this.run)
+      this.combine()
     } catch (error) {
       this.error = folderErrorMessage(error)
     }
@@ -433,8 +659,15 @@ export class FolderImportDialogComponent implements OnInit, OnDestroy {
     this.busy = true
     this.error = ''
     try {
-      await firstValueFrom(this.imports.rollback(this.current.id))
-      this.current = await firstValueFrom(this.imports.get(this.current.id))
+      // The last one first: folders made by an earlier part are removed only
+      // when what later ones have put into them is gone.
+      for (let i = this.parts.length - 1; i >= 0; i--) {
+        const part = this.parts[i]
+        if (!part.items?.['done']) continue
+        await firstValueFrom(this.imports.rollback(part.id))
+        this.parts[i] = await firstValueFrom(this.imports.get(part.id))
+      }
+      this.combine()
       this.folderService.noteChange()
     } catch (error) {
       this.error = folderErrorMessage(error)
@@ -449,8 +682,11 @@ export class FolderImportDialogComponent implements OnInit, OnDestroy {
     return this.current?.items?.[status] ?? 0
   }
 
-  get reportUrl(): string {
-    return this.imports.reportUrl(this.current.id)
+  /** Of every part that has been carried out. */
+  get reports(): string[] {
+    return this.parts
+      .filter((part) => part.status !== 'ready')
+      .map((part) => this.imports.reportUrl(part.id))
   }
 
   get hasNext(): boolean {
@@ -459,6 +695,9 @@ export class FolderImportDialogComponent implements OnInit, OnDestroy {
 
   async next(): Promise<void> {
     this.index++
+    this.includePrograms = false
+    this.leftOut = []
+    this.leftOutCount = 0
     await this.read()
   }
 }

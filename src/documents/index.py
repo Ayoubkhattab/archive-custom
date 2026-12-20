@@ -20,6 +20,7 @@ from django.conf import settings
 from django.utils import timezone as django_timezone
 from django.utils.timezone import get_current_timezone
 from django.utils.timezone import now
+from filelock import FileLock
 from guardian.shortcuts import get_users_with_perms
 from whoosh import classify
 from whoosh import highlight
@@ -135,17 +136,34 @@ def get_schema() -> Schema:
 
 
 def open_index(*, recreate=False) -> FileIndex:
+    if not recreate and (existing := _open_existing_index()) is not None:
+        return existing
+    # One at a time: the first documents of a new installation are processed at
+    # once, and each worker would delete the index another one has just begun.
+    settings.INDEX_DIR.parent.mkdir(parents=True, exist_ok=True)
+    with FileLock(settings.INDEX_DIR.with_suffix(".lock")):
+        if not recreate and (existing := _open_existing_index(0)) is not None:
+            return existing
+        # create_in doesn't handle corrupted indexes very well, remove the
+        # directory entirely first
+        if settings.INDEX_DIR.is_dir():
+            rmtree(settings.INDEX_DIR)
+        settings.INDEX_DIR.mkdir(parents=True, exist_ok=True)
+        return create_in(settings.INDEX_DIR, get_schema())
+
+
+def _open_existing_index(max_retries: int = 3) -> FileIndex | None:
+    """None if there is none, or none that can be read."""
     transient_exceptions = (FileNotFoundError, LockError)
-    max_retries = 3
     retry_delay = 0.1
 
     for attempt in range(max_retries + 1):
         try:
-            if exists_in(settings.INDEX_DIR) and not recreate:
+            if exists_in(settings.INDEX_DIR):
                 return open_dir(settings.INDEX_DIR, schema=get_schema())
-            break
+            return None
         except transient_exceptions as exc:
-            is_last_attempt = attempt == max_retries or recreate
+            is_last_attempt = attempt == max_retries
             if is_last_attempt:
                 logger.exception(
                     "Error while opening the index after retries, recreating.",
@@ -162,13 +180,7 @@ def open_index(*, recreate=False) -> FileIndex:
         except Exception:
             logger.exception("Error while opening the index, recreating.")
             break
-
-    # create_in doesn't handle corrupted indexes very well, remove the directory entirely first
-    if settings.INDEX_DIR.is_dir():
-        rmtree(settings.INDEX_DIR)
-    settings.INDEX_DIR.mkdir(parents=True, exist_ok=True)
-
-    return create_in(settings.INDEX_DIR, get_schema())
+    return None
 
 
 @contextmanager

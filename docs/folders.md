@@ -12,6 +12,12 @@ folder moves no file.
     example `Documents > Contracts > 2024`: in the tree, by searching, from the
     pinned and recent folders, or by typing it. Folders of a typed path that do not
     exist are marked as new and are created only after you press _Create them_.
+-   **Groups of documents.** Choose or drop several documents at once and they go
+    through the same dialog as one group: one destination, one preview, one entry in the
+    upload list.
+-   **One classification for all.** In the first step you can choose the document type,
+    correspondent, classification and tags that every file gets, also for archives and
+    folders. What you leave empty is found for each file as usual.
 -   **Preview.** Before anything is stored you see the folders that will be there
     and everything that needs a look: names that are taken, files the archive
     already has, empty, damaged or password protected files, adjusted names. You
@@ -20,6 +26,13 @@ folder moves no file.
 -   **Main folder.** By default the main folder of the archive is kept as a
     subfolder of the destination. Archives without one get a folder with the
     archive's name. The other option puts the contents directly into the destination.
+-   **Large folders** are split into parts of 5000 files by themselves. You confirm
+    once, the parts are uploaded one after the other. The page has to stay open until
+    everything is sent; the dialog may be closed. If it is interrupted, upload the same
+    folder again: what has arrived is recognized and left out.
+-   **Files of programs.** What programming tools and the system leave behind
+    (`node_modules`, `.git`, `.next`, `__pycache__`, `Thumbs.db`...) is not uploaded. The
+    preview says how many files that are, and you can include them.
 -   **Moving.** Use _Move to..._ in the menu of a line, the bar that appears when
     something is selected, or drag onto a folder of the list, the tree or the path.
     If names are taken at the destination you are asked once for all of them. The
@@ -97,10 +110,12 @@ commas), and ordered by `size` and `mime_type`.
 3.  Ask `GET /api/folder_imports/<id>/` until `status` is `ready`.
 4.  `GET .../preview/` and `GET .../files/?issue=any` show what would happen.
     `PATCH` changes the destination and the options `keep_root`, `include_junk`,
-    `include_empty_folders`, `on_conflict` and `keep_duplicates`. `POST .../resolve/`
+    `include_empty_folders`, `on_conflict`, `keep_duplicates` and `metadata`: what every file
+    gets, `{"document_type", "correspondent", "classification", "storage_path", "tags": []}`. `POST .../resolve/`
     with `{"items": [], "resolution", "mapped_to"}` decides about single files.
 5.  `POST .../commit/`. For a folder the answer lists `uploads`; send each of these
-    files to `post_document/` with its `import_item`.
+    files to `post_document/` with its `import_item`. Sending one again after a lost
+    connection does no harm: the answer is the task it already has.
 
 `POST .../cancel/` stops it, `POST .../rollback/` takes back what it has added, and
 `GET .../report/` is a table (CSV) of what became of every file.
@@ -138,9 +153,18 @@ Files are left out as `unsafe_path`, `symlink`, `encrypted`, `empty_file`,
 `file_too_large`, `unreadable`, `junk`, `duplicate`, `duplicate_in_archive` (the same
 file twice in what is imported), `name_conflict` or `skipped_by_user`.
 
+## Errors that pass
+
+If the server or a service was the cause, such as a lost connection to the database, a
+full disk or Tika restarting, a file is not given up. It goes back into the queue and is
+tried again after 15 seconds, one minute and four minutes. Files that a restart of the
+server has interrupted are found within about ten minutes and processed again. Only then is it listed as
+failed, and can still be started again by hand. See
+[`PAPERLESS_CONSUMER_AUTO_RETRIES`](configuration.md#PAPERLESS_CONSUMER_AUTO_RETRIES).
+
 ## Upgrading
 
-The migrations `1081` and `1082` run with the others when the server starts. Make a
+The migrations `1081` to `1083` run with the others when the server starts. Make a
 backup first, as before every upgrade.
 
 -   `1081` adds columns and tables. Adding the index on the checksum of the

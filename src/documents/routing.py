@@ -41,6 +41,8 @@ _FAST_TASKS = frozenset(
         "documents.tasks.analyze_folder_import",
         "documents.tasks.run_folder_import",
         "documents.tasks.copy_folders",
+        # Must not wait behind the books it looks after.
+        "documents.tasks.rescue_files",
     },
 )
 _INDEX_TASKS = frozenset(

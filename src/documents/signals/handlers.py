@@ -963,11 +963,15 @@ def task_postrun_handler(
 
     https://docs.celeryq.dev/en/stable/userguide/signals.html#task-postrun
     """
-    if state == states.IGNORED:
+    if state in (None, states.IGNORED):
         # Nothing ran, or the task has recorded its outcome itself.
         return
+    from documents.upload_queue import wait_for_database
+
     try:
         close_old_connections()
+        # Or the file would be shown as being processed for ever.
+        wait_for_database()
         task_instance = PaperlessTask.objects.filter(task_id=task_id).first()
 
         if task_instance is not None:

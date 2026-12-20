@@ -43,11 +43,17 @@ from documents.folders import visible_documents
 from documents.folders import visible_folder
 from documents.folders import visible_folders
 from documents.folders import with_totals
+from documents.models import Correspondent
 from documents.models import Document
+from documents.models import DocumentClassification
+from documents.models import DocumentType
 from documents.models import Folder
 from documents.models import FolderImport
 from documents.models import FolderImportItem
 from documents.models import FolderOperation
+from documents.models import StoragePath
+from documents.models import Tag
+from documents.permissions import get_objects_for_user_owner_aware
 from documents.serialisers import FolderSerializer
 from paperless.access.policy import is_system_admin
 from paperless.views import StandardPagination
@@ -564,6 +570,60 @@ class _DestinationSerializer(serializers.Serializer):
     create_segments = serializers.BooleanField(required=False)
 
 
+class _VisibleField(serializers.PrimaryKeyRelatedField):
+    """Something the user may see and so may give to documents."""
+
+    def __init__(self, model, **kwargs):
+        self.model = model
+        super().__init__(queryset=model.objects.all(), **kwargs)
+
+    def get_queryset(self):
+        return get_objects_for_user_owner_aware(
+            self.context["request"].user,
+            f"documents.view_{self.model._meta.model_name}",
+            self.model,
+        )
+
+
+class SharedMetadataSerializer(serializers.Serializer):
+    """What every file of the import gets, instead of being classified."""
+
+    document_type = _VisibleField(DocumentType, allow_null=True, required=False)
+    correspondent = _VisibleField(Correspondent, allow_null=True, required=False)
+    storage_path = _VisibleField(StoragePath, allow_null=True, required=False)
+    classification = _VisibleField(
+        DocumentClassification,
+        allow_null=True,
+        required=False,
+    )
+    # One query for all of them.
+    tags = serializers.ListField(
+        child=serializers.IntegerField(),
+        required=False,
+        max_length=100,
+    )
+
+    def validate_tags(self, tags):
+        visible = get_objects_for_user_owner_aware(
+            self.context["request"].user,
+            "documents.view_tag",
+            Tag,
+        )
+        if set(tags) - set(
+            visible.filter(pk__in=tags).values_list("pk", flat=True),
+        ):
+            raise serializers.ValidationError("Unknown tag.")
+        return list(dict.fromkeys(tags))
+
+    def validate(self, attrs):
+        # As stored in FolderImport.metadata.
+        return {
+            key: value.pk if hasattr(value, "pk") else value
+            for key, value in attrs.items()
+            if value
+        }
+
+
 class _OptionsSerializer(_DestinationSerializer):
     keep_root = serializers.BooleanField(required=False)
     include_junk = serializers.BooleanField(required=False)
@@ -573,11 +633,7 @@ class _OptionsSerializer(_DestinationSerializer):
         required=False,
     )
     keep_duplicates = serializers.BooleanField(required=False)
-
-
-class _EntrySerializer(serializers.Serializer):
-    path = serializers.CharField(max_length=4096, trim_whitespace=False)
-    size = serializers.IntegerField(min_value=0)
+    metadata = SharedMetadataSerializer(required=False)
 
 
 class CreateImportSerializer(_OptionsSerializer):
@@ -659,6 +715,7 @@ class FolderImportSerializer(serializers.ModelSerializer):
             "include_empty_folders",
             "on_conflict",
             "keep_duplicates",
+            "metadata",
             "created_folders",
             "files_total",
             "files_done",
@@ -685,6 +742,7 @@ _OPTIONS = (
     "include_empty_folders",
     "on_conflict",
     "keep_duplicates",
+    "metadata",
 )
 
 
@@ -755,7 +813,10 @@ class FolderImportViewSet(GenericViewSet):
         """
         if not request.user.has_perm("documents.add_document"):
             raise FolderError("permission_denied")
-        serializer = CreateImportSerializer(data=request.data)
+        serializer = CreateImportSerializer(
+            data=request.data,
+            context=self.get_serializer_context(),
+        )
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
         options = {key: data[key] for key in _OPTIONS if key in data}
@@ -817,7 +878,10 @@ class FolderImportViewSet(GenericViewSet):
     @extend_schema(request=_OptionsSerializer, responses=FolderImportSerializer)
     def partial_update(self, request, pk):
         """Changes the destination or the options, as long as it isn't started."""
-        serializer = _OptionsSerializer(data=request.data)
+        serializer = _OptionsSerializer(
+            data=request.data,
+            context=self.get_serializer_context(),
+        )
         serializer.is_valid(raise_exception=True)
         instance = folder_import.change(
             request.user,

@@ -1,5 +1,4 @@
 import datetime
-import errno
 import os
 import shutil
 import tempfile
@@ -8,11 +7,9 @@ from enum import Enum
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-import httpx
 import magic
 from django.conf import settings
 from django.contrib.auth.models import User
-from django.db import DatabaseError
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
@@ -33,6 +30,7 @@ from documents.models import Correspondent
 from documents.models import CustomField
 from documents.models import CustomFieldInstance
 from documents.models import Document
+from documents.models import DocumentClassification
 from documents.models import DocumentType
 from documents.models import Folder
 from documents.models import StoragePath
@@ -55,7 +53,9 @@ from documents.signals import document_consumption_started
 from documents.signals.handlers import run_workflows
 from documents.templating.workflows import parse_w_workflow_placeholders
 from documents.upload_queue import ConsumeCancelledError
+from documents.upload_queue import is_passing_fault
 from documents.upload_queue import raise_if_cancelled
+from documents.upload_queue import will_try_again
 from documents.utils import copy_basic_file_stats
 from documents.utils import copy_file_with_basic_stats
 from documents.utils import file_md5
@@ -105,15 +105,7 @@ def can_store_unread(error: Exception, parser: DocumentParser) -> bool:
         GenericDocumentParser,
     ):
         return False
-    cause: BaseException | None = error
-    while cause is not None:
-        if isinstance(
-            cause,
-            httpx.TransportError | ConnectionError | MemoryError | DatabaseError,
-        ) or (isinstance(cause, OSError) and cause.errno == errno.ENOSPC):
-            return False
-        cause = cause.__cause__ or cause.__context__
-    return True
+    return not is_passing_fault(error)
 
 
 class FolderDeletedError(Exception):
@@ -192,8 +184,12 @@ class ConsumerPluginMixin:
         exc_info=None,
         exception: Exception | None = None,
     ):
-        self._send_progress(100, 100, ProgressStatusOptions.FAILED, message)
-        self.log.error(log_message or message, exc_info=exc_info)
+        if self.task_id and will_try_again(self.input_doc, self.metadata, exception):
+            # Not a failure yet, see upload_queue.postpone.
+            self.log.warning(log_message or message)
+        else:
+            self._send_progress(100, 100, ProgressStatusOptions.FAILED, message)
+            self.log.error(log_message or message, exc_info=exc_info)
         raise ConsumerError(f"{self.filename}: {log_message or message}") from exception
 
 
@@ -796,6 +792,11 @@ class ConsumerPlugin(
         return document
 
     def apply_overrides(self, document):
+        if self.metadata.classification_id:
+            document.classification = DocumentClassification.objects.filter(
+                pk=self.metadata.classification_id,
+            ).first()
+
         if self.metadata.correspondent_id:
             document.correspondent = Correspondent.objects.get(
                 pk=self.metadata.correspondent_id,

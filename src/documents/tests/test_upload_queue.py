@@ -11,14 +11,17 @@ from celery import states
 from celery.exceptions import Ignore
 from django.contrib.auth.models import User
 from django.core.cache import cache
+from django.db import OperationalError
 from django.test import TestCase
 from django.test import override_settings
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from documents import batches
 from documents import routing
 from documents import tasks
 from documents import upload_queue
+from documents.consumer import ConsumerError
 from documents.consumer import can_store_unread
 from documents.data_models import ConsumableDocument
 from documents.data_models import DocumentMetadataOverrides
@@ -38,6 +41,17 @@ from paperless_text.parsers import decode_text
 from paperless_tika.parsers import TikaTextParser
 
 SAMPLES = Path(__file__).parent / "samples"
+
+
+def fail_as(function):
+    """As a method of a plugin, which a mock would not be."""
+
+    def run(self):
+        return function(self)
+
+    return run
+
+
 URL = "/api/upload_queue/"
 
 
@@ -269,6 +283,219 @@ class TestQueueManagement(QueueTestCase):
         self.assertEqual(row["message"], "bad file")
         self.assertEqual(row["related_document"], "8")
         self.assertEqual(self.client.get(f"{URL}?search=SMALL").data["count"], 1)
+
+
+@override_settings(CONSUMER_AUTO_RETRIES=3, CONSUMER_AUTO_RETRY_DELAY=15)
+class TestTryingAgain(QueueTestCase):
+    """Faults of the server are no reason to give a file up."""
+
+    def run_with(self, error, *, attempts=0, batch=None, gone=False):
+        self.task = self.queue("a.txt")
+        input_doc, overrides = upload_queue.load_arguments(self.task.arguments)
+        input_doc.batch = batch
+        overrides.attempts = attempts
+        self.published.reset_mock()
+
+        def fail(plugin):
+            if gone:
+                input_doc.original_file.unlink()
+            plugin._fail("broken", exception=error)
+
+        managers = []
+
+        def manager(*args):
+            managers.append(DummyProgressManager(*args))
+            return managers[-1]
+
+        tasks.consume_file.push_request(id=self.task.task_id)
+        try:
+            with (
+                mock.patch("documents.tasks.ConsumerPlugin.run", fail_as(fail)),
+                mock.patch("documents.tasks.ProgressManager", manager),
+            ):
+                tasks.consume_file.run(input_doc, overrides)
+        finally:
+            tasks.consume_file.pop_request()
+            self.sent = [p["data"] for m in managers for p in m.payloads]
+            self.task.refresh_from_db()
+
+    def test_passing_faults(self):
+        lost = OperationalError("server closed the connection")
+        wrapped = ParseError("Could not parse")
+        wrapped.__cause__ = httpx.ConnectError("tika")
+        busy = httpx.HTTPStatusError(
+            "busy",
+            request=httpx.Request("POST", "http://tika"),
+            response=httpx.Response(503),
+        )
+        for error in (lost, wrapped, busy, ConnectionResetError(), MemoryError()):
+            self.assertTrue(upload_queue.is_passing_fault(error), error)
+        wrong = httpx.HTTPStatusError(
+            "wrong",
+            request=httpx.Request("POST", "http://tika"),
+            response=httpx.Response(422),
+        )
+        for error in (wrong, ParseError("damaged"), ValueError(), None):
+            self.assertFalse(upload_queue.is_passing_fault(error), error)
+
+    def test_it_waits_and_is_not_reported_as_failed(self):
+        batch = batches.Batch(id="b", filename="b", total=1)
+        batches.start(batch)
+        with self.assertRaises(upload_queue.PostponedError):
+            self.run_with(OperationalError("gone"), batch=batch)
+        self.assertEqual(self.task.status, states.PENDING)
+        (_, overrides), options = (
+            self.published.call_args.args[0],
+            self.published.call_args.kwargs,
+        )
+        self.assertEqual(overrides.attempts, 1)
+        self.assertEqual(options["countdown"], 15)
+        self.assertEqual(options["task_id"], self.task.task_id)
+        self.assertNotIn("FAILED", {message["status"] for message in self.sent})
+        self.assertEqual(self.sent[-1]["message"], "waiting_to_retry")
+        self.assertEqual(batches.progress("b", 1).done, 0)
+        # The message that comes later finds it waiting, once.
+        self.assertTrue(upload_queue.claim(self.task.task_id))
+        self.assertFalse(upload_queue.claim(self.task.task_id))
+
+    def test_longer_each_time_and_not_for_ever(self):
+        with self.assertRaises(upload_queue.PostponedError):
+            self.run_with(OperationalError("gone"), attempts=2)
+        self.assertEqual(self.published.call_args.kwargs["countdown"], 240)
+        with self.assertRaises(ConsumerError):
+            self.run_with(OperationalError("gone"), attempts=3)
+        self.published.assert_not_called()
+        self.assertIn("FAILED", {message["status"] for message in self.sent})
+
+    def test_its_own_fault(self):
+        with self.assertRaises(ConsumerError):
+            self.run_with(ValueError("damaged"))
+        self.published.assert_not_called()
+
+    def test_without_its_file_there_is_nothing_to_try(self):
+        with self.assertRaises(ConsumerError):
+            self.run_with(OperationalError("gone"), gone=True)
+        self.published.assert_not_called()
+
+    def test_when_the_queue_is_down_as_well(self):
+        self.published.side_effect = ConnectionError("redis")
+        with self.assertRaises(ConsumerError):
+            self.run_with(OperationalError("gone"))
+
+    def test_when_the_database_is_away_as_the_message_arrives(self):
+        task = self.queue("a.txt")
+        input_doc, overrides = upload_queue.load_arguments(task.arguments)
+        arguments = (task.task_id, input_doc, overrides)
+        real, gone = upload_queue.claim, [OperationalError("restarting")]
+
+        def claim(task_id):
+            if gone:
+                raise gone.pop()
+            return real(task_id)
+
+        with mock.patch("documents.upload_queue.claim", claim):
+            # It comes back while the worker waits.
+            self.assertTrue(upload_queue.claim_when_possible(*arguments))
+            # It doesn't: the message is sent again, not lost.
+            gone.append(OperationalError("still away"))
+            with (
+                mock.patch(
+                    "documents.upload_queue.wait_for_database",
+                    return_value=False,
+                ),
+                self.assertRaises(upload_queue.PostponedError),
+            ):
+                upload_queue.claim_when_possible(*arguments)
+        self.assertEqual(self.published.call_args.kwargs["task_id"], task.task_id)
+
+    def test_it_can_be_cancelled_while_it_waits(self):
+        with self.assertRaises(upload_queue.PostponedError):
+            self.run_with(OperationalError("gone"))
+        self.assertEqual(upload_queue.cancel([self.task]), 1)
+        self.assertFalse(upload_queue.claim(self.task.task_id))
+
+
+class TestRescue(QueueTestCase):
+    """Files a restart of the server has interrupted."""
+
+    def setUp(self):
+        super().setUp()
+        self.known = set()
+        self.empty = True
+        for name, value in (
+            ("_known_to_workers", lambda: self.known),
+            ("_queues_are_empty", lambda: self.empty),
+        ):
+            patcher = mock.patch(f"documents.upload_queue.{name}", value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def old(self, name, **values):
+        task = self.queue(name)
+        long_ago = timezone.now() - datetime.timedelta(minutes=20)
+        values = {"date_created": long_ago, **values}
+        if values.get("status") == states.STARTED:
+            values = {"date_started": long_ago, "claimed": True, **values}
+        PaperlessTask.objects.filter(pk=task.pk).update(**values)
+        task.refresh_from_db()
+        return task
+
+    def test_interrupted_files_are_processed_again(self):
+        started = self.old("a.txt", status=states.STARTED)
+        waiting = self.old("b.txt")
+        self.queue("new.txt")
+        self.published.reset_mock()
+        # Seen once it may only be between two workers.
+        self.assertEqual(upload_queue.rescue(), 0)
+        self.published.assert_not_called()
+        self.assertEqual(upload_queue.rescue(), 2)
+        self.assertEqual(
+            {call.kwargs["task_id"] for call in self.published.call_args_list},
+            {started.task_id, waiting.task_id},
+        )
+        self.assertTrue(upload_queue.claim(started.task_id))
+
+    def test_what_is_at_work_or_waiting_is_left_alone(self):
+        book = self.old("book.txt", status=states.STARTED)
+        self.old("behind it.txt")
+        self.known, self.empty = {book.task_id}, False
+        for _ in range(3):
+            self.assertEqual(upload_queue.rescue(), 0)
+        # No worker answers: they are starting, so nothing is lost.
+        self.known = None
+        for _ in range(3):
+            self.assertEqual(upload_queue.rescue(), 0)
+
+    def test_not_for_ever(self):
+        """A file that brings the server down each time."""
+        task = self.old("bomb.txt", status=states.STARTED)
+        for _ in range(upload_queue.MAX_RESCUES):
+            upload_queue.rescue()
+            self.assertEqual(upload_queue.rescue(), 1)
+            PaperlessTask.objects.filter(pk=task.pk).update(
+                status=states.STARTED,
+                claimed=True,
+                date_started=timezone.now() - datetime.timedelta(minutes=20),
+            )
+        upload_queue.rescue()
+        self.assertEqual(upload_queue.rescue(), 0)
+        task.refresh_from_db()
+        self.assertEqual(task.status, states.FAILURE)
+        # Still there to be started by hand.
+        self.assertTrue(upload_queue.can_retry(task))
+
+    def test_stored_but_not_noted(self):
+        task = self.old("a.txt", status=states.STARTED)
+        self.file_of(task).unlink()
+        with mock.patch(
+            "documents.folder_import.stored_document",
+            return_value=7,
+        ):
+            upload_queue.rescue()
+            upload_queue.rescue()
+        task.refresh_from_db()
+        self.assertEqual(task.status, states.SUCCESS)
+        self.assertIn("7", task.result)
 
 
 class TestRouting(DirectoriesMixin, TestCase):

@@ -17,11 +17,15 @@ from rest_framework.test import APITestCase
 from documents import folder_import
 from documents import tasks
 from documents import upload_queue
+from documents.models import Correspondent
 from documents.models import Document
+from documents.models import DocumentClassification
+from documents.models import DocumentType
 from documents.models import Folder
 from documents.models import FolderImport
 from documents.models import FolderImportItem
 from documents.models import PaperlessTask
+from documents.models import Tag
 from documents.signals.handlers import before_task_publish_handler
 from documents.tests.utils import DirectoriesMixin
 from documents.zip_import import ZipImportError
@@ -340,7 +344,7 @@ class TestPreview(ImportTestCase):
             make_zip({"zeros.bin": b"\0" * (11 * 1024 * 1024)}),
             "archive_suspicious",
         )
-        with override_settings(CONSUMER_ZIP_MAX_FILES=1):
+        with override_settings(CONSUMER_ZIP_MAX_FILES=1, FOLDER_IMPORT_MAX_FILES=1):
             self.failed(make_zip({"a": b"1", "b": b"2"}), "import_too_many_files")
         with override_settings(CONSUMER_ZIP_MAX_UNCOMPRESSED_MB=0):
             self.failed(make_zip({"a": b"1"}), "import_too_large")
@@ -373,6 +377,21 @@ class TestPreview(ImportTestCase):
         self.assertIn("caf\u00e9.txt", names)
         # Two files that differ by case only: the second gets a number.
         self.assertIn("A (2).txt", names)
+
+    def test_files_of_programming_tools(self):
+        pk = self.start(
+            {
+                "app/readme.txt": b"r",
+                "app/node_modules/lib/a.txt": b"a",
+                "app/.next/cache/": None,
+                # A name people do give to folders.
+                "app/build/plan.txt": b"p",
+            },
+        )
+        self.assertEqual(set(self.files(pk, "junk")), {"app/node_modules/lib/a.txt"})
+        self.assertEqual(set(self.tree(pk)), {"app", "app > build"})
+        self.call("patch", f"{pk}/", {"include_junk": True})
+        self.assertIn("app > node_modules > lib", self.tree(pk))
 
     def test_too_deep(self):
         with mock.patch.object(Folder, "MAX_NESTING_DEPTH", 4):
@@ -797,6 +816,24 @@ class TestCancel(ImportTestCase):
                 tasks.consume_file.pop_request()
         self.assertFalse(Document.objects.exists())
 
+    def test_finished_while_nobody_could_note_it(self):
+        pk = self.start(self.entries)
+        self.call("post", f"{pk}/commit/")
+        tasks_of = PaperlessTask.objects.order_by("pk")
+        for task, state in zip(
+            tasks_of,
+            (states.SUCCESS, states.FAILURE, states.SUCCESS),
+            strict=True,
+        ):
+            PaperlessTask.objects.filter(pk=task.pk).update(
+                status=state,
+                date_done=timezone.now() - datetime.timedelta(minutes=5),
+            )
+        self.assertEqual(folder_import.settle_finished(), 3)
+        data = self.call("get", f"{pk}/")
+        self.assertEqual(data["status"], "done")
+        self.assertEqual(data["items"], {"done": 2, "failed": 1})
+
     @override_settings(FOLDER_IMPORT_EXPIRY_HOURS=1)
     def test_abandoned(self):
         pk = self.start(self.entries)
@@ -857,6 +894,7 @@ class TestUploadedFolder(ImportTestCase):
         self.assertEqual(Document.objects.get(title="b").folder.name, "sub")
         self.assertEqual(self.call("get", f"{pk}/")["status"], "done")
         # Each file once, and one that is refused does not stay on the disk.
+        self.assertEqual(Document.objects.count(), 2)
         before = set(self.dirs.scratch_dir.rglob("*.txt"))
         self.send(data["uploads"][:1], expect=409)
         self.assertEqual(set(self.dirs.scratch_dir.rglob("*.txt")), before)
@@ -906,7 +944,148 @@ class TestUploadedFolder(ImportTestCase):
             "entries": [{"path": "x/a", "size": 1}, {"path": "x/b", "size": 1}],
         }
         error = self.call("post", data=data, expect=400)
-        self.assertEqual((error["code"], error["files"]), ("import_too_many_files", 2))
+        # With the limit, so that the browser can split them up accordingly.
+        self.assertEqual(
+            (error["code"], error["files"], error["max"]),
+            ("import_too_many_files", 2, 1),
+        )
+
+    def test_in_parts(self):
+        """A large folder: several imports with the same name and destination."""
+        first = self.start_folder({"Project/sub/a.txt": b"a"})
+        second = self.start_folder({"Project/sub/b.txt": b"b", "Project/c.txt": b"c"})
+        for pk, content in (
+            (first, {"Project/sub/a.txt": b"a"}),
+            (second, {"Project/sub/b.txt": b"b", "Project/c.txt": b"c"}),
+        ):
+            self.contents = list(content.items())
+            self.send(self.call("post", f"{pk}/commit/")["uploads"])
+        self.work()
+        # One "Project", not two.
+        self.assertEqual(Folder.objects.filter(name="Project").count(), 1)
+        self.assertEqual(
+            Document.objects.filter(folder__name="sub").count(),
+            2,
+        )
+        # Taken back in reverse, nothing is left.
+        self.call("post", f"{second}/rollback/")
+        self.call("post", f"{first}/rollback/")
+        self.assertFalse(Document.objects.exists())
+        self.assertFalse(Folder.objects.filter(name="Project").exists())
+
+
+class TestSharedClassification(ImportTestCase):
+    """One choice for all files of a group."""
+
+    def setUp(self):
+        super().setUp()
+        self.metadata = {
+            "document_type": DocumentType.objects.create(name="Contract").pk,
+            "correspondent": Correspondent.objects.create(name="Ministry").pk,
+            "classification": DocumentClassification.objects.create(name="Secret").pk,
+            "storage_path": None,
+            "tags": [Tag.objects.create(name=n).pk for n in ("2024", "urgent")],
+        }
+
+    def check(self, count):
+        documents = Document.objects.all()
+        self.assertEqual(documents.count(), count)
+        for document in documents:
+            self.assertEqual(document.document_type.name, "Contract")
+            self.assertEqual(document.correspondent.name, "Ministry")
+            self.assertEqual(document.classification.name, "Secret")
+            self.assertEqual(
+                {tag.name for tag in document.tags.all()},
+                {"2024", "urgent"},
+            )
+
+    def test_archive(self):
+        pk = self.run_import(
+            {"a.txt": b"a", "in.zip": make_zip({"b.txt": b"b"})},
+            metadata=self.metadata,
+        )
+        stored = self.call("get", f"{pk}/")["metadata"]
+        self.assertNotIn("storage_path", stored)
+        self.check(2)
+
+    def loose(self, files, **options):
+        """Files without a folder of their own, sent as a group."""
+        data = self.call(
+            "post",
+            data={
+                "name": f"{len(files)} files",
+                "entries": [{"path": n, "size": len(c)} for n, c in files.items()],
+                "keep_root": False,
+                "destination": self.contracts.pk,
+                **options,
+            },
+            expect=201,
+        )
+        uploads = self.call("post", f"{data['id']}/commit/")["uploads"]
+        contents = list(files.items())
+        for upload in uploads:
+            name, content = contents[upload["position"]]
+            self.send(name, content, upload["import_item"])
+        return data["id"], uploads
+
+    def send(self, name, content, item):
+        file = io.BytesIO(content)
+        file.name = name
+        response = self.client.post(
+            "/api/documents/post_document/",
+            {"document": file, "import_item": item},
+        )
+        self.assertEqual(response.status_code, 200, response.data)
+        return response.data
+
+    def test_loose_files(self):
+        files = {"a.txt": b"a", "b.txt": b"b", "c.txt": b"c"}
+        pk, _ = self.loose(files, metadata=self.metadata)
+        self.work()
+        self.check(3)
+        # Directly in the chosen folder, not in one named after the group.
+        self.assertEqual(
+            set(Document.objects.values_list("folder", flat=True)),
+            {self.contracts.pk},
+        )
+        self.assertEqual(self.call("get", f"{pk}/")["status"], "done")
+
+    def test_what_was_deleted_meanwhile_is_no_reason_to_fail(self):
+        pk = self.start({"a.txt": b"a"}, metadata=self.metadata)
+        Correspondent.objects.all().delete()
+        self.call("post", f"{pk}/commit/")
+        self.work()
+        document = Document.objects.get()
+        self.assertIsNone(document.correspondent)
+        self.assertEqual(document.document_type.name, "Contract")
+
+    def test_only_what_one_may_see(self):
+        bob = self.make_user("bob")
+        secret = DocumentType.objects.create(name="Bob's", owner=bob)
+        tag = Tag.objects.create(name="Bob's", owner=bob)
+        for metadata in ({"document_type": secret.pk}, {"tags": [tag.pk]}):
+            error = self.call(
+                "post",
+                data={
+                    "name": "x",
+                    "entries": [{"path": "a.txt", "size": 1}],
+                    "destination": None,
+                    "metadata": metadata,
+                },
+                expect=400,
+            )
+            self.assertIn("metadata", error)
+
+    def test_sent_again_because_the_answer_was_lost(self):
+        _, uploads = self.loose({"a.txt": b"a"})
+        before = set(self.dirs.scratch_dir.rglob("*.txt"))
+        again = self.send("a.txt", b"a", uploads[0]["import_item"])
+        # The same task, not a second one and no error.
+        self.assertEqual(len(self.queue), 1)
+        self.assertEqual(again, self.queue[0][0])
+        self.assertEqual(set(self.dirs.scratch_dir.rglob("*.txt")), before)
+        self.work()
+        self.assertEqual(Document.objects.count(), 1)
 
 
 class TestErrors(ImportTestCase):

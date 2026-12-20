@@ -43,7 +43,8 @@ start_worker() {
 
 start_worker main urgent,fast,celery
 start_worker fast fast --concurrency "${PAPERLESS_FAST_TASK_WORKERS:-2}"
-start_worker index index --concurrency 1
+# Keeps the language model in memory while it runs, so not for longer than needed.
+start_worker index index --concurrency 1 --max-tasks-per-child 1
 
 # "docker stop" reaches only this shell: pass it on, so that the workers can
 # finish or give back what they hold.
