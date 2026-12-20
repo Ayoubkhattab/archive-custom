@@ -310,7 +310,7 @@ services:
     # Keep on 3.x: Tika 4 removed the /tika/form/text endpoint that the app's
     # tika-client calls, so every Office document (docx, xlsx...) failed with
     # "404 Not Found for url http://tika:9998/tika/form/text".
-    image: docker.io/apache/tika:3.2.2.0
+    image: docker.io/apache/tika:4.3.0-1
     restart: always
     security_opt:
       - no-new-privileges:true
