@@ -24,6 +24,8 @@ from documents.data_models import ConsumableDocument
 from documents.data_models import DocumentMetadataOverrides
 from documents.file_handling import create_source_path_directory
 from documents.file_handling import generate_unique_filename
+from documents.folder_import import document_stored
+from documents.folder_operations import create_numbered
 from documents.folders import hold_folder
 from documents.generic_parser import GenericDocumentParser
 from documents.loggers import LoggingMixin
@@ -627,6 +629,8 @@ class ConsumerPlugin(
                 # This triggers things like file renaming
                 document.save()
 
+                document_stored(self.metadata, document)
+
                 # Delete the file only if it was successfully consumed
                 self.log.debug(f"Deleting original file {self.input_doc.original_file}")
                 self.input_doc.original_file.unlink()
@@ -767,11 +771,17 @@ class ConsumerPlugin(
             else self.working_copy
         )
 
-        document = Document.objects.create(
+        create = (
+            create_numbered
+            if self.metadata.keep_duplicate
+            else Document.objects.create
+        )
+        document = create(
             title=title[:127],
             content=text,
             mime_type=mime_type,
             checksum=file_md5(file_for_checksum),
+            size=Path(file_for_checksum).stat().st_size,
             created=create_date,
             modified=create_date,
             storage_type=storage_type,
@@ -903,15 +913,24 @@ class ConsumerPreflightPlugin(
         """
         Using the MD5 of the file, check this exact file doesn't already exist
         """
+        if self.metadata.keep_duplicate:
+            return
         checksum = file_md5(self.input_doc.original_file)
         existing_doc = Document.global_objects.filter(
             Q(checksum=checksum) | Q(archive_checksum=checksum),
         )
         if existing_doc.exists():
             msg = ConsumerStatusShortMessage.DOCUMENT_ALREADY_EXISTS
-            log_msg = f"Not consuming {self.filename}: It is a duplicate of {existing_doc.get().title} (#{existing_doc.get().pk})."
+            # There may be copies of it, some of them in the trash.
+            existing = existing_doc.order_by("-deleted_at", "pk").first()
+            if live := existing_doc.filter(deleted_at=None).order_by("pk").first():
+                existing = live
+            log_msg = (
+                f"Not consuming {self.filename}: It is a duplicate of "
+                f"{existing.title} (#{existing.pk})."
+            )
 
-            if existing_doc.first().deleted_at is not None:
+            if existing.deleted_at is not None:
                 msg = ConsumerStatusShortMessage.DOCUMENT_ALREADY_EXISTS_IN_TRASH
                 log_msg += " Note: existing document is in the trash."
 

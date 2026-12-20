@@ -1610,6 +1610,55 @@ processing. This only has an effect if
 
     Defaults to `0 1 * * *`, once per day.
 
+## Folders and archives {#folders}
+
+See [Folders](folders.md) for what these apply to.
+
+#### [`PAPERLESS_CONSUMER_ZIP_MAX_FILES=<num>`](#PAPERLESS_CONSUMER_ZIP_MAX_FILES) {#PAPERLESS_CONSUMER_ZIP_MAX_FILES}
+
+: The most files imported from one ZIP archive.
+
+    Defaults to 5000.
+
+#### [`PAPERLESS_CONSUMER_ZIP_MAX_FILE_MB=<num>`](#PAPERLESS_CONSUMER_ZIP_MAX_FILE_MB) {#PAPERLESS_CONSUMER_ZIP_MAX_FILE_MB}
+
+: The largest single file imported from an archive or a folder, in megabytes. Larger
+ones are left out and reported. 0 for no limit.
+
+    Defaults to 4096.
+
+#### [`PAPERLESS_CONSUMER_ZIP_MAX_UNCOMPRESSED_MB=<num>`](#PAPERLESS_CONSUMER_ZIP_MAX_UNCOMPRESSED_MB) {#PAPERLESS_CONSUMER_ZIP_MAX_UNCOMPRESSED_MB}
+
+: The most all files of an archive or folder may have together, unpacked, in megabytes.
+
+    Defaults to 20480.
+
+#### [`PAPERLESS_CONSUMER_ZIP_MAX_RATIO=<num>`](#PAPERLESS_CONSUMER_ZIP_MAX_RATIO) {#PAPERLESS_CONSUMER_ZIP_MAX_RATIO}
+
+: An archive is refused if a file over 10 MB in it grows more than this many times when
+it is unpacked.
+
+    Defaults to 200.
+
+#### [`PAPERLESS_FOLDER_IMPORT_MAX_FILES=<num>`](#PAPERLESS_FOLDER_IMPORT_MAX_FILES) {#PAPERLESS_FOLDER_IMPORT_MAX_FILES}
+
+: The most files of a folder uploaded as a whole from the browser.
+
+    Defaults to 20000.
+
+#### [`PAPERLESS_FOLDER_IMPORT_EXPIRY_HOURS=<num>`](#PAPERLESS_FOLDER_IMPORT_EXPIRY_HOURS) {#PAPERLESS_FOLDER_IMPORT_EXPIRY_HOURS}
+
+: How long an uploaded archive is kept while nobody confirms its import, and an
+interrupted one while nothing happens.
+
+    Defaults to 24.
+
+#### [`PAPERLESS_FOLDER_UPKEEP_TASK_CRON=<cron expression>`](#PAPERLESS_FOLDER_UPKEEP_TASK_CRON) {#PAPERLESS_FOLDER_UPKEEP_TASK_CRON}
+
+: When expired folders are deleted from the trash and abandoned imports are closed.
+
+    Defaults to `30 1 * * *`, once per day. `disable` turns it off.
+
 ## Binaries
 
 There are a few external software packages that Paperless expects to

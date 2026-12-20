@@ -13,10 +13,12 @@
     <button type="button" class="btn btn-sm btn-outline-danger" (click)="emptyTrash(selectedDocuments)" [disabled]="selectedDocuments.size === 0">
         <i-bs name="trash"></i-bs>&nbsp;<ng-container i18n>Delete selected</ng-container>
     </button>
-    <button type="button" class="btn btn-sm btn-outline-danger" (click)="emptyTrash()" [disabled]="documentsInTrash.length === 0">
+    <button type="button" class="btn btn-sm btn-outline-danger" (click)="emptyTrash()" [disabled]="documentsInTrash.length === 0 && !trashedFolders?.count">
         <i-bs name="trash"></i-bs>&nbsp;<ng-container i18n>Empty trash</ng-container>
     </button>
 </pngx-page-header>
+
+<pngx-trashed-folders (changed)="reload()"></pngx-trashed-folders>
 
 <div class="row mb-3">
     <ngb-pagination class="col-auto" [pageSize]="25" [collectionSize]="totalDocuments" [(page)]="page" [maxSize]="5" (pageChange)="reload()" size="sm" aria-label="Pagination"></ngb-pagination>

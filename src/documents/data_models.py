@@ -36,6 +36,14 @@ class DocumentMetadataOverrides:
     change_groups: list[int] | None = None
     custom_fields: dict | None = None
     skip_asn: bool = False
+    # The user wants it although the archive has this very file already.
+    keep_duplicate: bool = False
+    # The document to move to the trash once this one is stored.
+    replaces_id: int | None = None
+    # See documents/folder_import.py.
+    import_item_id: int | None = None
+    # How many archives it was unpacked from.
+    archive_depth: int = 0
 
     def update(self, other: "DocumentMetadataOverrides") -> "DocumentMetadataOverrides":
         """

@@ -1,0 +1,108 @@
+<div class="d-flex gap-2 mb-2">
+  <div class="input-group input-group-sm">
+    <span class="input-group-text" aria-hidden="true"><i-bs width="1em" height="1em" name="search"></i-bs></span>
+    <input type="search" class="form-control" dir="auto" autocomplete="off" [ngModel]="query" (ngModelChange)="onQuery($event)"
+      placeholder="Search folders" i18n-placeholder="@@folder.search" aria-label="Search folders" i18n-aria-label="@@folder.search">
+  </div>
+  <button type="button" class="btn btn-sm btn-outline-secondary text-nowrap" (click)="choose(null)" [class.active]="selected === null">
+    <i-bs width="1em" height="1em" name="house"></i-bs>&nbsp;<ng-container i18n="@@folder.topLevel">Top level</ng-container>
+  </button>
+</div>
+
+@if (shortcuts.length && !query) {
+  <div class="d-flex flex-wrap gap-1 mb-2" role="group" aria-label="Pinned and recent folders" i18n-aria-label="@@folder.shortcuts">
+    @for (place of shortcuts; track place.id) {
+      <button type="button" class="btn btn-sm btn-light border shortcut" [class.active]="selected === place.id"
+        [title]="pathText(place.path)" (click)="choose(place.id, place.path)">
+        <i-bs width="0.9em" height="0.9em" [name]="place.pinned ? 'pin-angle' : 'clock-history'"></i-bs>&nbsp;<bdi>{{ place.path[place.path.length - 1].name }}</bdi>
+      </button>
+    }
+  </div>
+}
+
+<div class="picker-tree border rounded">
+  @if (query) {
+    <ul class="list-unstyled mb-0" aria-label="Folders found" i18n-aria-label="@@folder.search.results" [attr.aria-busy]="searching">
+      @for (hit of hits ?? []; track hit.id) {
+        <li>
+          <button type="button" class="hit" [class.active]="selected === hit.id" [disabled]="isDisabled(hit.path)" (click)="choose(hit.id, hit.path)">
+            <i-bs width="1em" height="1em" name="folder-fill" class="text-warning"></i-bs>
+            <span class="hit-text">
+              <bdi>{{ hit.name }}</bdi>
+              <small class="text-muted">{{ pathText(hit.path) }}</small>
+            </span>
+          </button>
+        </li>
+      } @empty {
+        <li class="p-3 text-muted small" role="status">
+          @if (searching || hits === null) {
+            <span class="spinner-border spinner-border-sm"></span>
+          } @else {
+            <ng-container i18n="@@folder.search.none">No folder of this name.</ng-container>
+          }
+        </li>
+      }
+    </ul>
+  }
+  <pngx-folder-tree [hidden]="!!query" [selected]="selected" [disabled]="disabled" (choose)="choose($event)"></pngx-folder-tree>
+</div>
+
+<div class="mt-2" aria-live="polite">
+  @if (typing) {
+    <form class="input-group input-group-sm" (submit)="$event.preventDefault(); followPath()">
+      <input class="form-control" name="path" dir="auto" autocomplete="off" [(ngModel)]="typedPath"
+        placeholder="Documents > Contracts > 2024" i18n-placeholder="@@folder.path.example"
+        aria-label="Path of the folder" i18n-aria-label="@@folder.path.label">
+      <button type="submit" class="btn btn-primary" [disabled]="busy" i18n="@@folder.path.go">Go there</button>
+      <button type="button" class="btn btn-outline-secondary" (click)="typing = false" i18n="@@folder.cancel">Cancel</button>
+    </form>
+  } @else {
+    <div class="d-flex flex-wrap align-items-center gap-2">
+      <div class="flex-grow-1 path">
+        @if (chosen) {
+          <i-bs width="1em" height="1em" name="folder2-open"></i-bs>
+          <button type="button" class="btn btn-link btn-sm p-0" (click)="choose(null)" i18n="@@folder.root">All folders</button>
+          @for (step of path; track step.id; let i = $index) {
+            <span aria-hidden="true">&gt;</span>
+            <button type="button" class="btn btn-link btn-sm p-0" (click)="choose(step.id, path.slice(0, i + 1))"><bdi>{{ step.name }}</bdi></button>
+          }
+          @for (segment of missing; track $index) {
+            <span aria-hidden="true">&gt;</span>
+            <span class="badge" [class.text-bg-success]="createMissing" [class.text-bg-warning]="!createMissing">
+              <bdi>{{ segment.name }}</bdi> (<ng-container i18n="@@folder.new">new</ng-container>)
+            </span>
+          }
+        } @else {
+          <span class="text-muted small" i18n="@@folder.chooseOne">Choose a folder above.</span>
+        }
+      </div>
+      <button type="button" class="btn btn-sm btn-outline-secondary" (click)="startTyping()">
+        <i-bs width="1em" height="1em" name="pencil"></i-bs>&nbsp;<ng-container i18n="@@folder.path.type">Type a path</ng-container>
+      </button>
+      @if (canCreate) {
+        <button type="button" class="btn btn-sm btn-outline-secondary" (click)="startCreating()" [disabled]="missing.length > 0">
+          <i-bs width="1em" height="1em" name="folder-plus"></i-bs>&nbsp;<ng-container i18n="@@folder.newHere">New folder here</ng-container>
+        </button>
+      }
+    </div>
+  }
+
+  @if (missing.length && !createMissing && !typing) {
+    <div class="alert alert-warning py-2 px-3 mt-2 mb-0 d-flex flex-wrap align-items-center justify-content-between gap-2">
+      <span i18n="@@folder.path.missing">Folders of this path that do not exist yet: {{ missing.length }}</span>
+      <button type="button" class="btn btn-sm btn-primary" (click)="confirmMissing()" i18n="@@folder.path.create">Create them</button>
+    </div>
+  }
+
+  @if (creating) {
+    <form class="input-group input-group-sm mt-2" (submit)="$event.preventDefault(); create()">
+      <input class="form-control" name="name" dir="auto" autocomplete="off" maxlength="255" [(ngModel)]="newName"
+        placeholder="Name of the new folder" i18n-placeholder="@@folder.newName" aria-label="Name of the new folder" i18n-aria-label="@@folder.newName">
+      <button type="submit" class="btn btn-primary" [disabled]="busy || !newName.trim()" i18n="@@folder.create">Create</button>
+      <button type="button" class="btn btn-outline-secondary" (click)="creating = false" i18n="@@folder.cancel">Cancel</button>
+    </form>
+  }
+  @if (error) {
+    <div class="text-danger small mt-1" role="alert">{{ error }}</div>
+  }
+</div>

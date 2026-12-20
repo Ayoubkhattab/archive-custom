@@ -142,7 +142,11 @@ class TestFolderApi(DirectoriesMixin, APITestCase):
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
     def delete_root(self):
-        with mock.patch("documents.bulk_edit.DocumentsStatusManager") as manager:
+        # The search is told once the deletion is stored.
+        with (
+            mock.patch("documents.bulk_edit.DocumentsStatusManager") as manager,
+            self.captureOnCommitCallbacks(execute=True),
+        ):
             response = self.client.delete(f"{URL}{self.root.pk}/")
         self.notified = manager.return_value.send_documents_deleted
         return response
@@ -228,7 +232,10 @@ class TestFolderApi(DirectoriesMixin, APITestCase):
     def test_nothing_is_lost_when_deleting_fails(self):
         document = make_document("a", folder=self.old, owner=self.user)
         self.client.raise_request_exception = False
-        with mock.patch.object(Folder, "delete", side_effect=RuntimeError("db")):
+        with mock.patch(
+            "documents.folder_operations.record",
+            side_effect=RuntimeError("db"),
+        ):
             self.assertEqual(self.delete_root().status_code, 500)
         document.refresh_from_db()
         self.assertIsNone(document.deleted_at)

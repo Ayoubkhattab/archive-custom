@@ -25,6 +25,8 @@ from filelock import FileLock
 from whoosh.writing import AsyncWriter
 
 from documents import batches
+from documents import folder_import
+from documents import folder_operations
 from documents import index
 from documents import sanity_checker
 from documents import upload_queue
@@ -173,6 +175,7 @@ def _finishing(
     input_doc: ConsumableDocument,
     status_mgr: ProgressManager,
     task_id: str,
+    import_item_id: int | None = None,
 ):
     """
     Whichever way the file ends: counts it towards the progress of its archive
@@ -190,6 +193,11 @@ def _finishing(
                 task_id,
                 failed=failed,
             )
+        folder_import.finish_item(
+            import_item_id,
+            failed=failed,
+            reason=status_mgr.failure,
+        )
         # Only empty ones: a file that could not be consumed is kept.
         directory = input_doc.original_file.parent
         with suppress(OSError):
@@ -261,6 +269,11 @@ class ConsumeRequest(Request):
                         self.id,
                         failed=True,
                     )
+                folder_import.finish_item(
+                    overrides.import_item_id if overrides else None,
+                    failed=True,
+                    reason=message_key,
+                )
         except Exception:  # pragma: no cover
             # Must not take the worker's main process down.
             logger.exception("Reporting a killed consume task failed")
@@ -303,7 +316,12 @@ def consume_file(
             self.request.id,
             _progress_defaults(input_doc, overrides),
         ) as status_mgr,
-        _finishing(input_doc, status_mgr, self.request.id),
+        _finishing(
+            input_doc,
+            status_mgr,
+            self.request.id,
+            overrides.import_item_id,
+        ),
         upload_queue.stop_when_cancelled(self.request.id),
         TemporaryDirectory(dir=settings.SCRATCH_DIR) as tmp_dir,
     ):
@@ -558,6 +576,40 @@ def empty_trash(doc_ids=None):
             cleanup_document_deletion,
             sender=Document,
         )
+
+
+@shared_task
+def analyze_folder_import(import_id: int):
+    folder_import.analyze(import_id)
+
+
+@shared_task
+def run_folder_import(import_id: int):
+    folder_import.run(import_id)
+
+
+@shared_task
+def copy_folders(operation_id: int):
+    folder_operations.run_copy(operation_id)
+
+
+@shared_task
+def fill_document_sizes():
+    """
+    For documents stored before their size was kept. In portions, each a task of
+    its own: it can be interrupted at any time and goes on where it was.
+    """
+    if folder_operations.fill_document_sizes():
+        fill_document_sizes.delay()
+
+
+@shared_task
+def folder_upkeep():
+    """Daily: expired folders in the trash and uploads nobody finished."""
+    purged = folder_operations.purge_expired()
+    closed = folder_import.close_abandoned()
+    fill_document_sizes()
+    return f"{purged} folder(s) deleted from the trash, {closed} import(s) closed"
 
 
 @shared_task

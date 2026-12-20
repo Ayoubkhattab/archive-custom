@@ -25,6 +25,7 @@ from django.db.models.signals import post_save
 from filelock import FileLock
 
 from documents.file_handling import create_source_path_directory
+from documents.folders import rebuild_places
 from documents.management.commands.mixins import CryptMixin
 from documents.models import Correspondent
 from documents.models import CustomField
@@ -206,6 +207,8 @@ class Command(CryptMixin, BaseCommand):
                 Permission.objects.all().delete()
                 for manifest_path in self.manifest_paths:
                     call_command("loaddata", manifest_path)
+                # Backups of earlier versions don't have them.
+                rebuild_places()
         except (FieldDoesNotExist, DeserializationError, IntegrityError) as e:
             self.stdout.write(self.style.ERROR("Database import failed"))
             if (

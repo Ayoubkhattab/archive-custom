@@ -101,6 +101,31 @@ describe('TrashComponent', () => {
     expect(trashSpy).toHaveBeenCalled()
   })
 
+  it('should empty the folders first, with the documents deleted with them', async () => {
+    const order: string[] = []
+    component.trashedFolders = {
+      count: 1,
+      empty: () => {
+        order.push('folders')
+        return Promise.resolve()
+      },
+      reload: () => order.push('reload'),
+    } as any
+    jest.spyOn(trashService, 'emptyTrash').mockImplementation(() => {
+      order.push('documents')
+      return of('OK')
+    })
+    let modal
+    modalService.activeInstances.subscribe((instances) => {
+      modal = instances[0]
+    })
+    component.emptyTrash()
+    modal.componentInstance.confirmClicked.next()
+    // The timers of this spec are not real ones.
+    for (let i = 0; i < 5; i++) await Promise.resolve()
+    expect(order.slice(0, 2)).toEqual(['folders', 'documents'])
+  })
+
   it('should support empty trash, show error if needed', () => {
     const trashSpy = jest.spyOn(trashService, 'emptyTrash')
     let modal

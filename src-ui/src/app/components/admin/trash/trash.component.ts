@@ -1,4 +1,4 @@
-import { Component, OnDestroy, inject } from '@angular/core'
+import { Component, OnDestroy, ViewChild, inject } from '@angular/core'
 import { FormsModule, ReactiveFormsModule } from '@angular/forms'
 import { Router } from '@angular/router'
 import {
@@ -7,7 +7,7 @@ import {
   NgbPaginationModule,
 } from '@ng-bootstrap/ng-bootstrap'
 import { NgxBootstrapIconsModule } from 'ngx-bootstrap-icons'
-import { delay, takeUntil, tap } from 'rxjs'
+import { delay, from, of, switchMap, takeUntil, tap } from 'rxjs'
 import { Document } from 'src/app/data/document'
 import { SETTINGS_KEYS } from 'src/app/data/ui-settings'
 import { SettingsService } from 'src/app/services/settings.service'
@@ -18,6 +18,7 @@ import { EmptyStateComponent } from '../../common/empty-state/empty-state.compon
 import { PageHeaderComponent } from '../../common/page-header/page-header.component'
 import { PreviewPopupComponent } from '../../common/preview-popup/preview-popup.component'
 import { LoadingComponentWithPermissions } from '../../loading-component/loading.component'
+import { TrashedFoldersComponent } from './trashed-folders/trashed-folders.component'
 
 @Component({
   selector: 'pngx-trash',
@@ -32,6 +33,7 @@ import { LoadingComponentWithPermissions } from '../../loading-component/loading
     NgbDropdownModule,
     NgbPaginationModule,
     NgxBootstrapIconsModule,
+    TrashedFoldersComponent,
   ],
 })
 export class TrashComponent
@@ -43,6 +45,9 @@ export class TrashComponent
   private modalService = inject(NgbModal)
   private settingsService = inject(SettingsService)
   private router = inject(Router)
+
+  @ViewChild(TrashedFoldersComponent)
+  public trashedFolders?: TrashedFoldersComponent
 
   public documentsInTrash: Document[] = []
   public selectedDocuments: Set<number> = new Set()
@@ -119,14 +124,26 @@ export class TrashComponent
     modal.componentInstance.confirmClicked
       .pipe(takeUntil(this.unsubscribeNotifier))
       .subscribe(() => {
-        this.trashService
-          .emptyTrash(documents ? Array.from(documents) : null)
+        // Folders first: each takes along the documents deleted with it.
+        const folders =
+          !documents && this.trashedFolders?.count
+            ? from(this.trashedFolders.empty())
+            : of(undefined)
+        folders
+          .pipe(
+            switchMap(() =>
+              this.trashService.emptyTrash(
+                documents ? Array.from(documents) : null
+              )
+            )
+          )
           .subscribe({
             next: () => {
               this.toastService.showInfo($localize`Document(s) deleted`)
               this.allToggled = false
               modal.close()
               this.reload()
+              this.trashedFolders?.reload()
             },
             error: (err) => {
               this.toastService.showError(

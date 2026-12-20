@@ -5,6 +5,7 @@ import {
   PermissionsService,
   PermissionType,
 } from 'src/app/services/permissions.service'
+import { FolderUploadService } from 'src/app/services/folder-upload.service'
 import { SettingsService } from 'src/app/services/settings.service'
 import { ToastService } from 'src/app/services/toast.service'
 import {
@@ -23,6 +24,7 @@ export class FileDropComponent {
   private settings = inject(SettingsService)
   private toastService = inject(ToastService)
   private uploadDocumentsService = inject(UploadDocumentsService)
+  private folderUploadService = inject(FolderUploadService)
   private permissionsService = inject(PermissionsService)
   private router = inject(Router)
 
@@ -148,20 +150,13 @@ export class FileDropComponent {
       const promises = entries.map((entry) => this.traverseFileTree(entry))
       Promise.all(promises)
         .then((results) => {
-          this.toastService.showInfo($localize`Initiating upload...`, 3000)
+          const folders: { name: string; files: FolderFile[] }[] = []
           results.forEach((found, i) => {
             if (entries[i].isDirectory) {
-              // Its folders are kept, as for a ZIP archive.
-              this.uploadDocumentsService.uploadFolder(
-                entries[i].name,
-                found,
-                options
-              )
+              folders.push({ name: entries[i].name, files: found })
             } else files.push(...found.map(({ file }) => file))
           })
-          files.forEach((file) =>
-            this.uploadDocumentsService.uploadFile(file, options)
-          )
+          this.upload(files, folders, options)
         })
         .catch((e) => {
           this.toastService.showError(
@@ -169,13 +164,33 @@ export class FileDropComponent {
           )
         })
     } else if (files.length) {
-      this.toastService.showInfo($localize`Initiating upload...`, 3000)
-      files.forEach((file) =>
-        this.uploadDocumentsService.uploadFile(file, options)
-      )
+      this.upload(files, [], options)
     }
 
     this.onDragLeave(event, true)
+  }
+
+  /**
+   * Archives and folders go through the dialog, which asks where to and shows
+   * what will happen. Single files are uploaded straight away.
+   */
+  private upload(
+    files: File[],
+    folders: { name: string; files: FolderFile[] }[],
+    options: UploadOptions
+  ) {
+    if (folders.length || files.some(FolderUploadService.isArchive)) {
+      void this.folderUploadService.open(
+        files,
+        folders.map((folder) => ({ kind: 'folder', ...folder })),
+        options.folder
+      )
+      return
+    }
+    this.toastService.showInfo($localize`Initiating upload...`, 3000)
+    files.forEach((file) =>
+      this.uploadDocumentsService.uploadFile(file, options)
+    )
   }
 
   @HostListener('window:blur') public onWindowBlur() {

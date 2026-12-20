@@ -1,0 +1,56 @@
+.picker-tree {
+  height: min(20rem, 45vh);
+  overflow-y: auto;
+}
+
+.shortcut {
+  max-width: 12rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hit {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.4rem 0.75rem;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: start;
+
+  &:hover:not(:disabled),
+  &.active {
+    background-color: var(--pngx-primary-faded);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--bs-primary);
+    outline-offset: -2px;
+  }
+
+  &:disabled {
+    opacity: 0.45;
+  }
+}
+
+.hit-text {
+  min-width: 0;
+
+  > * {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.path {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+  min-height: 2rem;
+}

@@ -1,0 +1,43 @@
+<div class="modal-header">
+  <h4 class="modal-title" id="folder-move-title">
+    @if (mode === 'move') {
+      <ng-container i18n="@@folder.move.title">Move to a folder</ng-container>
+    } @else {
+      <ng-container i18n="@@folder.copy.title">Copy to a folder</ng-container>
+    }
+  </h4>
+  <button type="button" class="btn-close" aria-label="Close" i18n-aria-label (click)="activeModal.dismiss()"></button>
+</div>
+<div class="modal-body">
+  <p class="mb-3">
+    @if (names.length === 1) {
+      <strong><bdi>{{ names[0] }}</bdi></strong>
+    } @else {
+      <strong i18n="@@folder.selected">Selected: {{ count }}</strong>
+    }
+  </p>
+  <pngx-folder-picker [disabled]="selection.folders" (destination)="destination = $event"></pngx-folder-picker>
+  @if (destination) {
+    <dl class="way small mt-3 mb-0">
+      @if (sourceText) {
+        <dt i18n="@@folder.from">From</dt>
+        <dd>{{ sourceText }}</dd>
+      }
+      <dt i18n="@@folder.to">To</dt>
+      <dd>{{ destinationText }}</dd>
+    </dl>
+  }
+  @if (unchanged) {
+    <div class="text-muted small mt-2" role="status" i18n="@@folder.error.alreadyThere">It is already there.</div>
+  }
+</div>
+<div class="modal-footer">
+  <button type="button" class="btn btn-outline-secondary" (click)="activeModal.dismiss()" i18n="@@folder.cancel">Cancel</button>
+  <button type="button" class="btn btn-primary" (click)="confirm()" [disabled]="!destination || unchanged">
+    @if (mode === 'move') {
+      <i-bs width="1em" height="1em" name="folder-symlink"></i-bs>&nbsp;<ng-container i18n="@@folder.move.here">Move here</ng-container>
+    } @else {
+      <i-bs width="1em" height="1em" name="files"></i-bs>&nbsp;<ng-container i18n="@@folder.copy.here">Copy here</ng-container>
+    }
+  </button>
+</div>

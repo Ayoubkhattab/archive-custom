@@ -260,6 +260,44 @@ class CustomFieldsFilter(Filter):
             return qs
 
 
+class FileTypeFilter(Filter):
+    """
+    Groups of types as people name them, several separated by commas:
+    `file_type=pdf,image`.
+    """
+
+    OFFICE = (
+        "msword|ms-excel|ms-powerpoint|officedocument|opendocument|"
+        "application/rtf|text/csv"
+    )
+    GROUPS = {
+        "pdf": Q(mime_type="application/pdf"),
+        "image": Q(mime_type__startswith="image/"),
+        "office": Q(mime_type__regex=OFFICE),
+        "email": Q(mime_type="message/rfc822")
+        | Q(mime_type="application/vnd.ms-outlook"),
+        "text": Q(mime_type__startswith="text/") & ~Q(mime_type="text/csv"),
+    }
+
+    def filter(self, qs, value):
+        if not value:
+            return qs
+        known = Q(pk__in=[])
+        for group in self.GROUPS.values():
+            known |= group
+        condition = Q(pk__in=[])
+        for name in str(value).split(","):
+            if name == "other":
+                condition |= ~known
+            elif name in self.GROUPS:
+                condition |= self.GROUPS[name]
+            else:
+                raise serializers.ValidationError(
+                    {"file_type": [f"Unknown type: {name}"]},
+                )
+        return qs.filter(condition)
+
+
 class MimeTypeFilter(Filter):
     def filter(self, qs, value):
         value = value.strip() if isinstance(value, str) else value
@@ -821,6 +859,8 @@ class DocumentFilterSet(FilterSet):
     shared_by__id = SharedByUser()
 
     mime_type = MimeTypeFilter()
+
+    file_type = FileTypeFilter()
 
     # Backwards compatibility
     created__date__gt = DateFilter(field_name="created", lookup_expr="gt")

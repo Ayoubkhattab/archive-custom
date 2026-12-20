@@ -35,6 +35,14 @@ INDEX = "index"
 QUEUES = (URGENT, FAST, OCR, INDEX)
 
 CONSUME_TASK = "documents.tasks.consume_file"
+# The user is looking at the screen meanwhile.
+_FAST_TASKS = frozenset(
+    {
+        "documents.tasks.analyze_folder_import",
+        "documents.tasks.run_folder_import",
+        "documents.tasks.copy_folders",
+    },
+)
 _INDEX_TASKS = frozenset(
     {
         "documents.tasks.llmindex_index",
@@ -51,6 +59,8 @@ def route(name, args, kwargs, options, task=None, **kw) -> dict | None:
     """Celery's router, see CELERY_TASK_ROUTES."""
     if name in _INDEX_TASKS:
         return {"queue": INDEX}
+    if name in _FAST_TASKS:
+        return {"queue": FAST}
     if name == CONSUME_TASK and args:
         return {"queue": queue_for(args[0])}
     return None

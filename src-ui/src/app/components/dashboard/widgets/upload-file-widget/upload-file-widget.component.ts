@@ -4,7 +4,11 @@ import { TourNgBootstrapModule } from 'ngx-ui-tour-ng-bootstrap'
 import { UploadStatusComponent } from 'src/app/components/common/upload-status/upload-status.component'
 import { ComponentWithPermissions } from 'src/app/components/with-permissions/with-permissions.component'
 import { IfPermissionsDirective } from 'src/app/directives/if-permissions.directive'
-import { UploadDocumentsService } from 'src/app/services/upload-documents.service'
+import { FolderUploadService } from 'src/app/services/folder-upload.service'
+import {
+  foldersOf,
+  UploadDocumentsService,
+} from 'src/app/services/upload-documents.service'
 import { WidgetFrameComponent } from '../widget-frame/widget-frame.component'
 
 @Component({
@@ -21,12 +25,20 @@ import { WidgetFrameComponent } from '../widget-frame/widget-frame.component'
 })
 export class UploadFileWidgetComponent extends ComponentWithPermissions {
   private uploadDocumentsService = inject(UploadDocumentsService)
+  private folderUploadService = inject(FolderUploadService)
 
   public onFileSelected(event: Event) {
     const input = event.target as HTMLInputElement
+    const files: File[] = []
     for (let i = 0; i < input.files?.length; i++) {
       const file = input.files.item(i)
-      file && this.uploadDocumentsService.uploadFile(file)
+      if (file) files.push(file)
+    }
+    if (files.some(FolderUploadService.isArchive)) {
+      // Where an archive goes has to be chosen first.
+      void this.folderUploadService.open(files, [])
+    } else {
+      files.forEach((file) => this.uploadDocumentsService.uploadFile(file))
     }
     // Choosing the same file again resumes an interrupted upload; the browser
     // reports no change unless the input was cleared.
@@ -37,6 +49,11 @@ export class UploadFileWidgetComponent extends ComponentWithPermissions {
     const input = event.target as HTMLInputElement
     const files = Array.from(input.files ?? [])
     input.value = ''
-    this.uploadDocumentsService.uploadChosenFolder(files)
+    const folders = [...foldersOf(files)].map(([name, inside]) => ({
+      kind: 'folder' as const,
+      name,
+      files: inside,
+    }))
+    if (folders.length) void this.folderUploadService.open([], folders)
   }
 }

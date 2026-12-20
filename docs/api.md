@@ -192,6 +192,11 @@ The endpoint supports the following optional form fields:
 -   `tags`: Similar to correspondent. Specify this multiple times to
     have multiple tags added to the document.
 -   `archive_serial_number`: An optional archive serial number to set.
+-   `folder`: The ID of the folder the document is filed in.
+-   `folder_path`: Folders below that one, such as "Contracts/2024", created if they
+    do not exist.
+-   `import_item`: For a file of a folder whose import was confirmed, see
+    [Folders](folders.md#importing-archives-and-folders).
 -   `custom_fields`: Either an array of custom field ids to assign (with an empty
     value) to the document or an object mapping field id -> value.
 
@@ -202,6 +207,11 @@ itself is available immediately, since that happens in a different process.
 However, querying the tasks endpoint with the returned UUID e.g.
 `/api/tasks/?task_id={uuid}` will provide information on the state of the
 consumption including the ID of a created document if consumption succeeded.
+
+## Folders {#folders}
+
+Creating, moving, copying, deleting and restoring folders, and importing archives and
+folders with a preview, are described in [Folders](folders.md#api).
 
 ## Permissions
 

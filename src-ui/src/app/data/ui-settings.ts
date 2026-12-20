@@ -49,6 +49,7 @@ export const SETTINGS_KEYS = {
   NOTES_ENABLED: 'general-settings:notes-enabled',
   AUDITLOG_ENABLED: 'general-settings:auditlog-enabled',
   SLIM_SIDEBAR: 'general-settings:slim-sidebar',
+  PINNED_FOLDERS: 'general-settings:folders:pinned',
   UPDATE_CHECKING_ENABLED: 'general-settings:update-checking:enabled',
   UPDATE_CHECKING_BACKEND_SETTING:
     'general-settings:update-checking:backend-setting',
@@ -99,6 +100,11 @@ export const SETTINGS: UiSetting[] = [
     key: SETTINGS_KEYS.BULK_EDIT_APPLY_ON_CLOSE,
     type: 'boolean',
     default: false,
+  },
+  {
+    key: SETTINGS_KEYS.PINNED_FOLDERS,
+    type: 'array',
+    default: [],
   },
   {
     key: SETTINGS_KEYS.SLIM_SIDEBAR,

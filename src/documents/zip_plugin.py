@@ -16,11 +16,9 @@ shared: the title and the archive serial number.
 from __future__ import annotations
 
 import copy
-import lzma
 import shutil
 import tempfile
 import zipfile
-import zlib
 from pathlib import Path
 
 from django.conf import settings
@@ -37,27 +35,20 @@ from documents.plugins.base import NoCleanupPluginMixin
 from documents.plugins.base import NoSetupPluginMixin
 from documents.plugins.base import StopConsumeTaskError
 from documents.plugins.helpers import ProgressStatusOptions
+from documents.zip_import import ENTRY_ERRORS
 from documents.zip_import import ZipImportError
+from documents.zip_import import extract_entry
 from documents.zip_import import folder_name_for_archive
 from documents.zip_import import is_document_package
 from documents.zip_import import is_zip_mime_type
 from documents.zip_import import plan_archive
+from documents.zip_import import set_entry_time
 
-_COPY_BUFFER = 1024 * 1024
 ZIP_DIRECTORY_PREFIX = "paperless-zip-"
 
-# What reading one entry raises when that entry is the problem: damaged data, a
-# compression method Python lacks (Windows uses Deflate64 for files over 2 GB)
-# or a password. An OSError, such as a full disk, is not about the entry.
-_ENTRY_ERRORS = (
-    ZipImportError,
-    zipfile.BadZipFile,
-    NotImplementedError,
-    RuntimeError,
-    EOFError,
-    zlib.error,
-    lzma.LZMAError,
-)
+# Archives in archives are unpacked this deep; one further down is stored as a
+# file. There are archives that contain themselves and would never end.
+MAX_ARCHIVE_DEPTH = 5
 
 
 class ZipArchivePlugin(
@@ -73,6 +64,8 @@ class ZipArchivePlugin(
     @property
     def able_to_run(self) -> bool:
         if not settings.CONSUMER_ZIP_EXTRACT:
+            return False
+        if self.metadata.archive_depth >= MAX_ARCHIVE_DEPTH:
             return False
         if not is_zip_mime_type(self.input_doc.mime_type):
             return False
@@ -203,8 +196,13 @@ class ZipArchivePlugin(
             target_dir.mkdir()
             target = target_dir / planned.name
             try:
-                written += self._extract(archive, planned.info, target, limit - written)
-            except _ENTRY_ERRORS as e:
+                written += extract_entry(
+                    archive,
+                    planned.info,
+                    target,
+                    limit - written,
+                )
+            except ENTRY_ERRORS as e:
                 # Only this file is lost, the others are still imported.
                 skipped.append((planned.name, str(e) or type(e).__name__))
                 shutil.rmtree(target_dir, ignore_errors=True)
@@ -216,14 +214,17 @@ class ZipArchivePlugin(
                     message="archive_entry_unreadable",
                 )
                 continue
-            if planned.info.date_time:
-                self._set_mtime(target, planned.info.date_time)
+            set_entry_time(target, planned.info.date_time)
 
             overrides = copy.deepcopy(self.metadata)
             overrides.filename = planned.name
             overrides.title = None
             overrides.asn = None
             overrides.folder_id = folder.pk
+            overrides.archive_depth += 1
+            # The archive was the file of the import, not each of its files.
+            overrides.import_item_id = None
+            overrides.replaces_id = None
 
             tasks.consume_file.delay(
                 ConsumableDocument(
@@ -247,36 +248,3 @@ class ZipArchivePlugin(
         folder = get_or_create_folder(parent, path[-1], self.metadata.owner_id)
         folders[path] = folder
         return folder
-
-    @staticmethod
-    def _extract(archive, info, target: Path, budget: int) -> int:
-        """
-        Copy one entry out, never more than it declared: the sizes in a ZIP's
-        directory are what the limits were checked against, and a crafted
-        archive can lie about them.
-        """
-        allowed = min(info.file_size, budget)
-        written = 0
-        with archive.open(info) as source, target.open("wb") as out:
-            while chunk := source.read(_COPY_BUFFER):
-                written += len(chunk)
-                if written > allowed:
-                    raise ZipImportError(
-                        "larger than declared"
-                        if written > info.file_size
-                        else "over the size limit",
-                    )
-                out.write(chunk)
-        return written
-
-    @staticmethod
-    def _set_mtime(target: Path, date_time) -> None:
-        import datetime
-        import os
-
-        try:
-            # ZIP stores local wall-clock time without a zone.
-            stamp = datetime.datetime(*date_time).timestamp()  # noqa: DTZ001
-            os.utime(target, (stamp, stamp))
-        except (ValueError, OSError, OverflowError):
-            pass

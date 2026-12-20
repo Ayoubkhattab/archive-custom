@@ -16,44 +16,20 @@
 
 .folders-tree-body {
   overflow-y: auto;
-  padding: 0.25rem 0;
 }
 
-.tree-row {
+.pinned-row {
   display: flex;
   align-items: center;
-  gap: 0.4rem;
-  width: 100%;
-  border: 0;
-  background: none;
+  gap: 0.5rem;
+  padding: 0.25rem 0.9rem;
   color: inherit;
-  text-align: start;
-  padding-block: 0.3rem;
-  padding-inline: 0.5rem 0.75rem;
+  text-decoration: none;
 
-  &:hover {
-    background-color: var(--pngx-bg-alt);
-  }
-
+  &:hover,
   &.active {
     background-color: var(--pngx-primary-faded);
-    border-inline-start: 3px solid var(--bs-primary);
-    font-weight: 500;
   }
-}
-
-.tree-toggle {
-  display: inline-flex;
-  width: 1rem;
-  flex: 0 0 1rem;
-  justify-content: center;
-}
-
-.tree-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .folders-main {
@@ -61,75 +37,89 @@
   min-width: 0;
 }
 
-.folder-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
-  gap: 0.75rem;
+.crumb {
+  border-radius: 0.25rem;
 }
 
-.folder-card {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 0.75rem;
-  text-align: start;
-  color: inherit;
-  cursor: pointer;
-  transition:
-    border-color 0.15s,
-    box-shadow 0.15s;
-
-  &:hover,
-  &:focus-visible {
-    border-color: var(--bs-primary);
-    box-shadow: 0 0 0 1px var(--bs-primary);
-  }
+.drop-target {
+  background-color: var(--pngx-primary-faded);
+  outline: 2px dashed var(--bs-primary);
+  outline-offset: -2px;
 }
 
-.folder-card-text {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
+.rename-current {
+  max-width: 30rem;
 }
 
-.folder-card-name {
-  font-weight: 500;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.toolbar-search {
+  width: auto;
+  flex: 0 1 18rem;
 }
 
-.doc-row {
+.item-row {
   display: flex;
   align-items: center;
   gap: 0.75rem;
-}
+  // The same height while loading, so that nothing jumps.
+  min-height: 2.25rem;
 
-.doc-thumb {
-  flex: 0 0 auto;
-
-  img {
-    width: 40px;
-    height: 56px;
-    object-fit: cover;
-    object-position: top;
-    border: 1px solid var(--bs-border-color);
-    border-radius: 0.2rem;
-    background-color: var(--pngx-bg-alt);
+  &.selected {
+    background-color: var(--pngx-primary-faded);
   }
 }
 
-.doc-text {
+// Tall enough for the buttons, with or without them.
+.list-head {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  min-height: 3.25rem;
+}
+
+.item-icon {
+  display: inline-flex;
+  flex: 0 0 40px;
+  width: 40px;
+  min-height: 2.2rem;
+  align-items: center;
+  justify-content: center;
+}
+
+.doc-thumb img {
+  width: 34px;
+  height: 46px;
+  object-fit: cover;
+  object-position: top;
+  border: 1px solid var(--bs-border-color);
+  border-radius: 0.2rem;
+  background-color: var(--pngx-bg-alt);
+}
+
+.item-text {
   flex: 1 1 auto;
   min-width: 0;
 }
 
-.doc-title {
+.item-name {
   display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   text-decoration: none;
   font-weight: 500;
+}
+
+.item-size {
+  flex: 0 0 5rem;
+  text-align: end;
+}
+
+.item-menu::after {
+  // The three dots say it already.
+  display: none;
+}
+
+// Not Bootstrap's ms-auto, which is not mirrored reliably under rtl.
+.push-end {
+  margin-inline-start: auto;
 }

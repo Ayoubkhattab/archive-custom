@@ -8,6 +8,7 @@ import {
 import { Injectable, inject } from '@angular/core'
 import { finalize, firstValueFrom, Subject, takeUntil } from 'rxjs'
 import { environment } from 'src/environments/environment'
+import { FolderImport } from '../data/folder-import'
 import { REPORT_UPLOAD } from '../utils/upload-backend'
 import { DocumentService } from './rest/document.service'
 import {
@@ -148,6 +149,11 @@ class UploadJob {
   sessionId?: string
   /** For a file of a folder: its line in the folder's list of failures. */
   failure?: { filename: string; message: string }
+  /** Takes the file once it is on the server, instead of processing it. */
+  received?: {
+    resolve: (session: string) => void
+    reject: (reason: Error) => void
+  }
 
   constructor(
     readonly file: File,
@@ -165,6 +171,14 @@ class UploadJob {
     this.state = state
     this.stop$.next()
   }
+}
+
+/** An archive that is only sent, see `uploadArchive`. */
+export interface ArchiveUpload {
+  status: FileStatus
+  /** The upload session holding it, or an Error with the reason. */
+  session: Promise<string>
+  cancel: () => void
 }
 
 export interface UploadOptions {
@@ -271,6 +285,63 @@ export class UploadDocumentsService {
     }
   }
 
+  /**
+   * Sends an archive without having it processed: what happens to it is decided
+   * afterwards, see FolderImportDialogComponent. Like every large file it is
+   * sent in chunks, so after an interruption it continues where it was.
+   */
+  public uploadArchive(file: File): ArchiveUpload {
+    // Not in the upload list: the dialog shows it.
+    const status = new FileStatus()
+    status.filename = file.name
+    status.uploaded = true
+    const job = new UploadJob(file, status, {})
+    const session = new Promise<string>((resolve, reject) => {
+      job.received = { resolve, reject }
+    })
+    this.start(job)
+    return {
+      status,
+      session,
+      cancel: () => {
+        this.cancel(status)
+        job.received.reject(
+          new Error($localize`:@@upload.cancelled:Cancelled.`)
+        )
+      },
+    }
+  }
+
+  /**
+   * Sends the files of a folder whose import was confirmed. Where each one goes
+   * is known to the server by its `import_item`.
+   */
+  public uploadImportedFolder(folderImport: FolderImport, files: FolderFile[]) {
+    const uploads = folderImport.uploads ?? []
+    if (!uploads.length) return
+    const status = this.websocketStatusService.newFileUpload(
+      folderImport.source_name
+    )
+    const folder = new FolderUpload(
+      `import-${folderImport.id}`,
+      status,
+      uploads.length,
+      uploads.reduce((sum, { position }) => sum + files[position].file.size, 0)
+    )
+    this.websocketStatusService.startBatch(status, folder.id, {
+      total: uploads.length,
+      done: 0,
+      failed: 0,
+      skipped: 0,
+    })
+    for (const { position, import_item } of uploads) {
+      const { file } = files[position]
+      const fileStatus = new FileStatus()
+      fileStatus.filename = file.name
+      this.start(new UploadJob(file, fileStatus, { import_item }, folder))
+    }
+  }
+
   private jobsOf(status: FileStatus, ...states: UploadState[]): UploadJob[] {
     return [...this.jobs].filter(
       (job) => job.shown === status && states.includes(job.state)
@@ -353,15 +424,7 @@ export class UploadDocumentsService {
    * @returns the number of files, 0 if no folder was chosen.
    */
   public uploadChosenFolder(files: File[], options: UploadOptions = {}) {
-    const roots = new Map<string, FolderFile[]>()
-    for (const file of files) {
-      const folders = file.webkitRelativePath.split('/').slice(0, -1)
-      if (!folders.length) continue
-      const root = roots.get(folders[0]) ?? []
-      root.push({ file, path: folders.join('/') })
-      roots.set(folders[0], root)
-    }
-    roots.forEach((folderFiles, name) =>
+    foldersOf(files).forEach((folderFiles, name) =>
       this.uploadFolder(name, folderFiles, options)
     )
     return files.length
@@ -380,7 +443,7 @@ export class UploadDocumentsService {
     job.failure = undefined
     this.jobs.add(job)
     this.guardPage()
-    if (job.file.size > this.chunkedThreshold) {
+    if (job.received || job.file.size > this.chunkedThreshold) {
       this.uploadChunked(job)
     } else {
       this.uploadWhole(job)
@@ -455,6 +518,10 @@ export class UploadDocumentsService {
     if (job.folder) {
       job.failure = { filename: job.file.name, message: String(message) }
       this.websocketStatusService.addBatchFailure(job.shown, job.failure)
+    } else if (job.received) {
+      this.jobs.delete(job)
+      this.guardPage()
+      job.received.reject(new Error(String(message)))
     } else {
       this.websocketStatusService.fail(job.status, message)
     }
@@ -567,6 +634,14 @@ export class UploadDocumentsService {
         }
       }
       await Promise.all(Array.from({ length: 4 }, () => worker()))
+
+      if (job.received) {
+        this.reportUpload(job, speed, file.size)
+        this.jobs.delete(job)
+        this.guardPage()
+        job.received.resolve(session.id)
+        return
+      }
 
       status.message = $localize`:@@upload.chunked.finishing:Finishing upload...`
       const taskId = await this.withRetry(job, () =>
@@ -723,6 +798,19 @@ export class UploadDocumentsService {
     if (unfinished) window.addEventListener('beforeunload', this.beforeUnload)
     else window.removeEventListener('beforeunload', this.beforeUnload)
   }
+}
+
+/** The files of a "webkitdirectory" input by the folder they were chosen with. */
+export function foldersOf(files: File[]): Map<string, FolderFile[]> {
+  const roots = new Map<string, FolderFile[]>()
+  for (const file of files) {
+    const folders = file.webkitRelativePath.split('/').slice(0, -1)
+    if (!folders.length) continue
+    const root = roots.get(folders[0]) ?? []
+    root.push({ file, path: folders.join('/') })
+    roots.set(folders[0], root)
+  }
+  return roots
 }
 
 /** crypto.randomUUID exists only on https pages and localhost. */

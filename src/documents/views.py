@@ -106,7 +106,9 @@ from rest_framework.viewsets import ViewSet
 from documents import batches
 from documents import bulk_edit
 from documents import correspondence
+from documents import folder_import
 from documents import index
+from documents import upload_queue
 from documents import upload_sessions
 from documents.bulk_download import ArchiveOnlyStrategy
 from documents.bulk_download import OriginalAndArchiveStrategy
@@ -143,12 +145,8 @@ from documents.filters import PaperlessTaskFilterSet
 from documents.filters import ShareLinkFilterSet
 from documents.filters import StoragePathFilterSet
 from documents.filters import TagFilterSet
-from documents.folders import DocumentsNotDeletable
-from documents.folders import can_change_folder
-from documents.folders import delete_folder_with_documents
+from documents.folder_errors import FolderError
 from documents.folders import folder_at_path
-from documents.folders import visible_documents
-from documents.folders import visible_folder_ids
 from documents.mail import EmailAttachment
 from documents.mail import send_email
 from documents.matching import match_correspondents
@@ -161,6 +159,7 @@ from documents.models import Document
 from documents.models import DocumentClassification
 from documents.models import DocumentType
 from documents.models import Folder
+from documents.models import FolderImportItem
 from documents.models import Note
 from documents.models import PaperlessTask
 from documents.models import SavedView
@@ -195,7 +194,6 @@ from documents.serialisers import DocumentListSerializer
 from documents.serialisers import DocumentSerializer
 from documents.serialisers import DocumentTypeSerializer
 from documents.serialisers import EmailSerializer
-from documents.serialisers import FolderSerializer
 from documents.serialisers import NotesSerializer
 from documents.serialisers import PostDocumentSerializer
 from documents.serialisers import RunTaskViewSerializer
@@ -957,6 +955,8 @@ class DocumentViewSet(
         "num_notes",
         "owner",
         "page_count",
+        "size",
+        "mime_type",
         "custom_field_",
     )
 
@@ -2408,12 +2408,17 @@ class PostDocumentView(GenericAPIView):
                 for chunk in upload.chunks():
                     f.write(chunk)
 
-        task_id = queue_uploaded_document(
-            request,
-            serializer.validated_data,
-            doc_name,
-            temp_file_path,
-        )
+        try:
+            task_id = queue_uploaded_document(
+                request,
+                serializer.validated_data,
+                doc_name,
+                temp_file_path,
+            )
+        except FolderError:
+            # Refused, so nobody will come for it.
+            upload_queue.remove_file(temp_file_path)
+            raise
         return Response(task_id)
 
 
@@ -2443,6 +2448,9 @@ def queue_uploaded_document(
     archive_serial_number = validated_data.get("archive_serial_number")
     cf = validated_data.get("custom_fields")
     from_webui = validated_data.get("from_webui")
+
+    if item_id := validated_data.get("import_item"):
+        return queue_import_item(request, item_id, temp_file_path)
 
     t = int(mktime(datetime.now().timetuple()))
     os.utime(temp_file_path, times=(t, t))
@@ -2497,6 +2505,36 @@ def queue_uploaded_document(
     )
 
     return async_task.id
+
+
+def queue_import_item(request, item_id: int, temp_file_path: Path) -> str:
+    """
+    A file of an uploaded folder. Its place, its name and what happens if it is
+    there already were decided when the import was confirmed.
+    """
+    item = folder_import.claim_item(request.user, item_id)
+    parent = item.folder_import
+    batch = batches.Batch(
+        id=folder_import.batch_id(parent),
+        filename=parent.source_name,
+        total=parent.files_total,
+        owner_id=request.user.id,
+    )
+    batches.join(batch)
+    try:
+        task = consume_file.delay(
+            ConsumableDocument(
+                source=DocumentSource.WebUI,
+                original_file=temp_file_path,
+                batch=batch,
+            ),
+            folder_import.overrides_for(item, parent),
+        )
+    except Exception:
+        folder_import.unclaim_item(item)
+        raise
+    FolderImportItem.objects.filter(pk=item.pk).update(task_id=str(task.id))
+    return task.id
 
 
 def _upload_error(e: upload_sessions.UploadError) -> Response:
@@ -3564,66 +3602,6 @@ class BulkDownloadView(GenericAPIView):
 
 
 @extend_schema_view(**generate_object_with_permissions_schema(StoragePathSerializer))
-class FolderViewSet(ModelViewSet):
-    """
-    The folder tree. Every folder the user can see comes in one list (folders
-    are few), each with its parent, so the client builds the tree itself.
-
-    Deleting a folder deletes its subfolders and all documents in them, which
-    go to the trash like any deleted document. It is refused as a whole when the
-    user may not delete one of the documents.
-    """
-
-    model = Folder
-    # Narrowed per user in get_queryset; named here for the API schema.
-    queryset = Folder.objects.all()
-    serializer_class = FolderSerializer
-    permission_classes = (IsAuthenticated,)
-    pagination_class = None
-
-    def get_queryset(self):
-        user = self.request.user
-        queryset = Folder.objects.all()
-        if not is_system_admin(user):
-            queryset = queryset.filter(pk__in=visible_folder_ids(user))
-        visible_docs = visible_documents(user).values("pk")
-        return queryset.annotate(
-            document_count=Count(
-                "documents",
-                filter=Q(documents__in=visible_docs),
-                distinct=True,
-            ),
-        ).order_by(Lower("name"))
-
-    def _check_can_change(self, folder):
-        if not can_change_folder(self.request.user, folder):
-            raise PermissionDenied(_("You cannot change this folder."))
-
-    def perform_create(self, serializer):
-        if not self.request.user.has_perm("documents.add_document"):
-            raise PermissionDenied(_("You cannot create folders."))
-        serializer.save(owner=self.request.user)
-
-    def perform_update(self, serializer):
-        self._check_can_change(serializer.instance)
-        serializer.save()
-
-    def perform_destroy(self, instance):
-        self._check_can_change(instance)
-        try:
-            delete_folder_with_documents(instance, self.request.user)
-        except DocumentsNotDeletable as e:
-            raise PermissionDenied(
-                {
-                    "detail": _(
-                        "The folder holds documents you may not delete. "
-                        "Nothing was deleted.",
-                    ),
-                    "undeletable_documents": e.count,
-                },
-            )
-
-
 class StoragePathViewSet(ModelViewSet, PermissionsAwareDocumentCountMixin):
     model = StoragePath
 

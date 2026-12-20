@@ -1,18 +1,16 @@
-<pngx-page-header title="المجلدات" subTitle="تصفّح مستنداتك حسب المجلدات، ومنها مجلدات ملفات ZIP المرفوعة">
+<pngx-page-header [title]="title">
   @if (canUpload) {
-    <button type="button" class="btn btn-sm btn-outline-primary" (click)="createFolder()">
+    <button type="button" class="btn btn-sm btn-outline-primary" (click)="createFolder()" [disabled]="missing">
       <i-bs width="1em" height="1em" name="folder-plus"></i-bs>
-      <span class="d-none d-sm-inline ms-1">مجلد جديد</span>
+      <span class="d-none d-sm-inline ms-1" i18n="@@folder.create.title">New folder</span>
     </button>
-    <button type="button" class="btn btn-sm btn-primary" (click)="chooseFiles()"
-      title="ارفع ملفات من أي نوع إلى هذا المجلد. ملف ZIP يُفكّ إلى مجلد فرعي بنفس بنيته.">
+    <button type="button" class="btn btn-sm btn-primary" (click)="chooseFiles()">
       <i-bs width="1em" height="1em" name="upload"></i-bs>
-      <span class="d-none d-sm-inline ms-1">رفع ملفات أو ZIP هنا</span>
+      <span class="d-none d-sm-inline ms-1" i18n="@@folder.upload.files">Upload files or a ZIP</span>
     </button>
-    <button type="button" class="btn btn-sm btn-outline-primary" (click)="folderInput.click()"
-      title="ارفع مجلداً كاملاً من جهازك مع مجلداته الفرعية، وسيظهر هنا بالبنية نفسها.">
+    <button type="button" class="btn btn-sm btn-outline-primary" (click)="folderInput.click()">
       <i-bs width="1em" height="1em" name="folder-symlink"></i-bs>
-      <span class="d-none d-sm-inline ms-1">رفع مجلد كامل</span>
+      <span class="d-none d-sm-inline ms-1" i18n="@@folder.upload.folder">Upload a folder</span>
     </button>
     <input #fileInput type="file" multiple hidden (change)="onFilesChosen($event)">
     <input #folderInput type="file" webkitdirectory hidden (change)="onFolderChosen($event)">
@@ -20,170 +18,294 @@
 </pngx-page-header>
 
 <div class="folders-layout">
-  <!-- The whole tree, for jumping anywhere -->
+  <!-- The tree, for jumping anywhere -->
   <aside class="folders-tree card d-none d-md-flex">
-    <div class="card-header"><strong>شجرة المجلدات</strong></div>
-    <div class="folders-tree-body">
-      <button type="button" class="tree-row" [class.active]="currentId === null" (click)="open(null)">
-        <span class="tree-toggle"></span>
-        <i-bs width="1em" height="1em" name="house"></i-bs>
-        <span class="tree-name">كل المجلدات</span>
-      </button>
-      @if (loadingFolders && !tree.roots.length) {
-        <div class="p-3 text-muted small"><span class="spinner-border spinner-border-sm me-2"></span>جارٍ التحميل…</div>
-      }
-      <ng-template #branch let-nodes>
-        @for (node of nodes; track node.folder.id) {
-          <button type="button" class="tree-row" [class.active]="node.folder.id === currentId"
-            [style.padding-inline-start.rem]="0.5 + node.depth * 1" (click)="open(node)"
-            [attr.aria-expanded]="node.children.length ? expanded.has(node.folder.id) : null">
-            <span class="tree-toggle" (click)="node.children.length && toggle(node, $event)">
-              @if (node.children.length) {
-                <i-bs width="0.8em" height="0.8em" [name]="expanded.has(node.folder.id) ? 'chevron-down' : 'chevron-left'"></i-bs>
-              }
-            </span>
-            <i-bs width="1em" height="1em" [name]="node.folder.id === currentId ? 'folder2-open' : 'folder-fill'" class="text-warning"></i-bs>
-            <span class="tree-name" dir="auto">{{ node.folder.name }}</span>
-            @if (node.totalCount) {
-              <span class="badge rounded-pill text-bg-light border ms-auto">{{ node.totalCount }}</span>
-            }
-          </button>
-          @if (expanded.has(node.folder.id)) {
-            <ng-container *ngTemplateOutlet="branch; context: { $implicit: node.children }"></ng-container>
-          }
+    @if (pinned.length) {
+      <div class="card-header py-2 small fw-bold" i18n="@@folder.pinned">Pinned</div>
+      <ul class="list-unstyled mb-0 py-1 border-bottom">
+        @for (place of pinned; track place.id) {
+          <li>
+            <a class="pinned-row" [class.active]="place.id === currentId" [routerLink]="['/folders', place.id]">
+              <i-bs width="0.9em" height="0.9em" name="pin-angle"></i-bs>
+              <bdi class="text-truncate">{{ place.path[place.path.length - 1].name }}</bdi>
+            </a>
+          </li>
         }
-      </ng-template>
-      <ng-container *ngTemplateOutlet="branch; context: { $implicit: tree.roots }"></ng-container>
+      </ul>
+    }
+    <div class="card-header py-2 small fw-bold" i18n="@@folder.tree.label">Folders</div>
+    <div class="folders-tree-body">
+      <pngx-folder-tree [selected]="currentId" [droppable]="true" [remember]="true" (choose)="open($event)" (dropped)="dropOn($event)"></pngx-folder-tree>
     </div>
   </aside>
 
   <section class="folders-main">
     <!-- Where we are -->
-    <nav aria-label="مسار المجلد" class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-      <ol class="breadcrumb mb-0">
-        <li class="breadcrumb-item">
-          <a href="javascript:void(0)" (click)="open(null)">كل المجلدات</a>
-        </li>
-        @for (crumb of breadcrumbs; track crumb.folder.id; let last = $last) {
-          @if (last) {
-            <li class="breadcrumb-item active" aria-current="page" dir="auto">{{ crumb.folder.name }}</li>
-          } @else {
-            <li class="breadcrumb-item"><a href="javascript:void(0)" (click)="open(crumb)" dir="auto">{{ crumb.folder.name }}</a></li>
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+      <nav aria-label="Path of the folder" i18n-aria-label="@@folder.path.label">
+        <ol class="breadcrumb mb-0">
+          <li class="breadcrumb-item crumb" [class.drop-target]="drag.isTarget(null)" (dragover)="onDragOver($event, null)" (dragleave)="drag.leave()" (drop)="onDrop($event, null)">
+            @if (currentId === null) {
+              <span aria-current="page" i18n="@@folder.root">All folders</span>
+            } @else {
+              <a [routerLink]="['/folders']" i18n="@@folder.root">All folders</a>
+            }
+          </li>
+          @for (step of path; track step.id; let last = $last) {
+            <li class="breadcrumb-item crumb" [class.active]="last" [class.drop-target]="drag.isTarget(step.id)"
+              (dragover)="onDragOver($event, step.id)" (dragleave)="drag.leave()" (drop)="onDrop($event, step.id)">
+              @if (last) {
+                <bdi aria-current="page">{{ step.name }}</bdi>
+              } @else {
+                <a [routerLink]="['/folders', step.id]"><bdi>{{ step.name }}</bdi></a>
+              }
+            </li>
           }
+        </ol>
+        @if (current) {
+          <small class="text-muted">
+            <ng-container i18n="@@folder.summary">Documents: {{ current.total_documents }} · Subfolders: {{ current.total_folders }}</ng-container>
+            · <bdi>{{ formatBytes(current.size) }}</bdi>@if (!current.size_complete) {<span title="Still being counted" i18n-title="@@folder.size.counting"> …</span>}
+          </small>
         }
-      </ol>
+      </nav>
 
       @if (current) {
         <div class="d-flex flex-wrap gap-2">
-          <button type="button" class="btn btn-sm btn-outline-secondary" (click)="showInDocumentList()"
-            title="افتح قائمة المستندات مفلترة على هذا المجلد ومجلداته الفرعية، لاستعمال كل أدوات التعديل الجماعي">
-            <i-bs width="1em" height="1em" name="box-arrow-up-right"></i-bs>
-            <span class="ms-1">فتح في قائمة المستندات</span>
-          </button>
-          @if (canChangeCurrent) {
-            <button type="button" class="btn btn-sm btn-outline-secondary" (click)="renameFolder(current)">
-              <i-bs width="1em" height="1em" name="pencil"></i-bs>
-              <span class="ms-1">إعادة تسمية</span>
-            </button>
-            @if (current.folder.parent !== null) {
-              <button type="button" class="btn btn-sm btn-outline-secondary" (click)="moveUp(current)"
-                title="انقل المجلد خارج المجلد الذي يحتويه، مستوى واحداً إلى الأعلى">
-                <i-bs width="1em" height="1em" name="arrow-up"></i-bs>
-                <span class="ms-1">نقل للأعلى</span>
-              </button>
+          <button type="button" class="btn btn-sm btn-outline-secondary" (click)="togglePinned(current.id)" [attr.aria-pressed]="places.isPinned(current.id)">
+            <i-bs width="1em" height="1em" [name]="places.isPinned(current.id) ? 'pin-angle-fill' : 'pin-angle'"></i-bs>
+            @if (places.isPinned(current.id)) {
+              <span class="ms-1" i18n="@@folder.unpin">Unpin</span>
+            } @else {
+              <span class="ms-1" i18n="@@folder.pin">Pin</span>
             }
-            <button type="button" class="btn btn-sm btn-outline-danger" (click)="deleteFolder(current)" [disabled]="deleting"
-              title="حذف المجلد مع مجلداته الفرعية وكل المستندات التي فيها">
-              @if (deleting) {
-                <span class="spinner-border spinner-border-sm"></span>
-              } @else {
-                <i-bs width="1em" height="1em" name="trash"></i-bs>
-              }
-              <span class="ms-1">{{ deleting ? 'جارٍ الحذف…' : 'حذف' }}</span>
-            </button>
+          </button>
+          <button type="button" class="btn btn-sm btn-outline-secondary" (click)="showInDocumentList()">
+            <i-bs width="1em" height="1em" name="box-arrow-up-right"></i-bs>
+            <span class="ms-1" i18n="@@folder.inDocumentList">Open in the document list</span>
+          </button>
+          @if (current.user_can_change) {
+            <div ngbDropdown class="d-inline-block">
+              <button type="button" class="btn btn-sm btn-outline-secondary" ngbDropdownToggle [disabled]="deleting" i18n="@@folder.thisFolder">This folder</button>
+              <div ngbDropdownMenu class="shadow">
+                <button ngbDropdownItem type="button" (click)="startRename('f' + current.id)"><i-bs name="pencil"></i-bs>&nbsp;<ng-container i18n="@@folder.rename">Rename</ng-container></button>
+                <button ngbDropdownItem type="button" (click)="move('f' + current.id)"><i-bs name="folder-symlink"></i-bs>&nbsp;<ng-container i18n="@@folder.moveTo">Move to...</ng-container></button>
+                @if (canUpload) {
+                  <button ngbDropdownItem type="button" (click)="copy('f' + current.id)"><i-bs name="files"></i-bs>&nbsp;<ng-container i18n="@@folder.copyTo">Copy to...</ng-container></button>
+                }
+                <div class="dropdown-divider"></div>
+                <button ngbDropdownItem type="button" class="text-danger" (click)="delete(['f' + current.id])"><i-bs name="trash"></i-bs>&nbsp;<ng-container i18n="@@folder.delete">Delete</ng-container></button>
+              </div>
+            </div>
           }
         </div>
       }
-    </nav>
+    </div>
 
-    <!-- Subfolders -->
-    @if (subfolders.length) {
-      <div class="folder-grid mb-4">
-        @for (node of subfolders; track node.folder.id) {
-          <button type="button" class="folder-card card" (click)="open(node)">
-            <i-bs width="2.2em" height="2.2em" name="folder-fill" class="text-warning flex-shrink-0"></i-bs>
-            <span class="folder-card-text">
-              <span class="folder-card-name" dir="auto">{{ node.folder.name }}</span>
-              <small class="text-muted">
-                {{ node.totalCount }} مستند
-                @if (node.children.length) {
-                  · {{ node.children.length }} مجلد فرعي
-                }
-              </small>
-            </span>
-          </button>
-        }
-      </div>
-    } @else if (!loadingFolders && !current) {
-      <div class="text-center text-muted py-5">
-        <i-bs width="3em" height="3em" name="folder"></i-bs>
-        <p class="mt-3 mb-1">لا توجد مجلدات بعد.</p>
-        <small>ارفع ملف ZIP ليُفكّ تلقائياً إلى مجلدات بنفس بنيته، أو أنشئ مجلداً جديداً.</small>
-      </div>
+    @if (current && renaming === 'f' + current.id) {
+      <form class="input-group input-group-sm mb-3 rename-current" (submit)="$event.preventDefault(); saveRename()">
+        <input id="rename-field" name="name" class="form-control" dir="auto" maxlength="255" autocomplete="off" [(ngModel)]="newName"
+          (keydown.escape)="cancelRename()" aria-label="New name" i18n-aria-label="@@folder.rename.label">
+        <button type="submit" class="btn btn-primary" i18n="@@folder.save">Save</button>
+        <button type="button" class="btn btn-outline-secondary" (click)="cancelRename()" i18n="@@folder.cancel">Cancel</button>
+      </form>
     }
 
-    <!-- Documents of the open folder -->
-    @if (current) {
-      <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-        <h6 class="mb-0">
-          المستندات
-          @if (!loadingDocuments) {
-            <span class="text-muted fw-normal">({{ documentCount }})</span>
-          }
-        </h6>
-        @if (current.children.length) {
+    @if (missing) {
+      <pngx-empty-state icon="folder" message="This folder does not exist, or you may not see it." i18n-message="@@folder.missing"></pngx-empty-state>
+    } @else {
+      <!-- Searching, filtering, sorting -->
+      <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+        <div class="input-group input-group-sm toolbar-search">
+          <span class="input-group-text" aria-hidden="true"><i-bs width="1em" height="1em" name="search"></i-bs></span>
+          <input type="search" class="form-control" dir="auto" autocomplete="off" [ngModel]="query" (ngModelChange)="onQuery($event)"
+            placeholder="Search by name" i18n-placeholder="@@folder.searchByName" aria-label="Search by name" i18n-aria-label="@@folder.searchByName">
+        </div>
+        @if (searching && current) {
           <div class="form-check form-switch mb-0">
-            <input class="form-check-input" type="checkbox" id="include-subfolders"
-              [ngModel]="includeSubfolders" (ngModelChange)="setIncludeSubfolders($event)">
-            <label class="form-check-label small" for="include-subfolders">تضمين المجلدات الفرعية</label>
+            <input class="form-check-input" type="checkbox" id="search-here" [ngModel]="searchHere" (ngModelChange)="setSearchHere($event)">
+            <label class="form-check-label small" for="search-here" i18n="@@folder.searchHere">Only in this folder</label>
           </div>
         }
+        @if (!searching && current?.child_count) {
+          <div class="form-check form-switch mb-0">
+            <input class="form-check-input" type="checkbox" id="include-subfolders" [ngModel]="includeSubfolders" (ngModelChange)="setIncludeSubfolders($event)">
+            <label class="form-check-label small" for="include-subfolders" i18n="@@folder.includeSubfolders">Documents of subfolders too</label>
+          </div>
+        }
+        <div class="d-flex flex-wrap gap-2 push-end">
+          <select class="form-select form-select-sm w-auto" [ngModel]="fileType" (ngModelChange)="setFileType($event)" aria-label="File type" i18n-aria-label="@@folder.type.label">
+            @for (type of fileTypes; track type.value) {
+              <option [value]="type.value">{{ type.label }}</option>
+            }
+          </select>
+          <div class="btn-group btn-group-sm" role="group" aria-label="Sort by" i18n-aria-label="@@folder.sort.label">
+            @for (each of sortFields; track each.field) {
+              <button type="button" class="btn btn-outline-secondary" [class.active]="sort === each.field" [attr.aria-pressed]="sort === each.field" (click)="setSort(each.field)">
+                {{ each.label }}
+                @if (sort === each.field) {
+                  <i-bs width="0.9em" height="0.9em" [name]="descending ? 'arrow-down' : 'arrow-up'"></i-bs>
+                }
+              </button>
+            }
+          </div>
+        </div>
       </div>
 
-      @if (loadingDocuments) {
-        <div class="text-muted small py-3"><span class="spinner-border spinner-border-sm me-2"></span>جارٍ التحميل…</div>
-      } @else if (!documents.length) {
-        <div class="text-muted small py-3">لا توجد مستندات في هذا المجلد{{ current.children.length && !includeSubfolders ? ' نفسه، بل في مجلداته الفرعية' : '' }}.</div>
-      } @else {
-        <div class="list-group">
-          @for (document of documents; track document.id) {
-            <div class="list-group-item doc-row">
-              <a [routerLink]="['/documents', document.id, 'details']" class="doc-thumb">
-                <img [src]="thumbUrl(document)" alt="" loading="lazy">
-              </a>
-              <div class="doc-text">
-                <a [routerLink]="['/documents', document.id, 'details']" class="doc-title" dir="auto">{{ document.title }}</a>
-                <small class="text-muted d-block" dir="auto">
+      <div class="list-group item-list" [class.dragging]="dragging">
+        <!-- What is selected takes the place of "Select all", so that the list does
+             not move under the pointer when something is selected or dragged. -->
+        @if (keys.length) {
+          <div class="list-group-item item-row list-head small" [class.selected]="selected.size">
+            <input type="checkbox" class="form-check-input m-0" [checked]="allSelected" [indeterminate]="selected.size > 0 && !allSelected" (click)="toggleAll()" aria-label="Select all" i18n-aria-label="@@folder.selectAll">
+            @if (selected.size) {
+              <div class="selection-bar d-flex flex-wrap align-items-center gap-2 flex-grow-1" role="toolbar" aria-label="Selection" i18n-aria-label="@@folder.selection">
+                <strong role="status" i18n="@@folder.selected">Selected: {{ selected.size }}</strong>
+                @if (canChangeDocuments) {
+                  <button type="button" class="btn btn-sm btn-primary" (click)="move()"><i-bs name="folder-symlink"></i-bs>&nbsp;<ng-container i18n="@@folder.moveTo">Move to...</ng-container></button>
+                }
+                @if (canUpload) {
+                  <button type="button" class="btn btn-sm btn-outline-secondary" (click)="copy()"><i-bs name="files"></i-bs>&nbsp;<ng-container i18n="@@folder.copyTo">Copy to...</ng-container></button>
+                }
+                <button type="button" class="btn btn-sm btn-outline-danger" (click)="deleteSelected()" [disabled]="deleting">
+                  @if (deleting) {<span class="spinner-border spinner-border-sm"></span>} @else {<i-bs name="trash"></i-bs>}&nbsp;<ng-container i18n="@@folder.delete">Delete</ng-container>
+                </button>
+                <button type="button" class="btn btn-sm btn-link push-end" (click)="clearSelection()" i18n="@@folder.clearSelection">Clear the selection</button>
+              </div>
+            } @else {
+              <span class="text-muted" i18n="@@folder.selectAll">Select all</span>
+            }
+          </div>
+        }
+
+        <!-- Folders -->
+        @if (searching) {
+          @for (folder of foundFolders; track folder.id) {
+            <div class="list-group-item item-row" [class.selected]="selected.has('f' + folder.id)" (click)="onRowClick($event, 'f' + folder.id)">
+              <input type="checkbox" class="form-check-input m-0" [checked]="selected.has('f' + folder.id)" (click)="toggle('f' + folder.id, $event)" [attr.aria-label]="folder.name">
+              <span class="item-icon"><i-bs width="1.6em" height="1.6em" name="folder-fill" class="text-warning"></i-bs></span>
+              <div class="item-text">
+                <a class="item-name" [routerLink]="['/folders', folder.id]"><bdi>{{ folder.name }}</bdi></a>
+                <small class="text-muted d-block text-truncate">{{ hitPath(folder) }}</small>
+              </div>
+              <button type="button" class="btn btn-sm btn-link" (click)="move('f' + folder.id)" i18n="@@folder.moveTo">Move to...</button>
+            </div>
+          }
+        } @else {
+          @for (folder of folders; track folder.id) {
+            <div class="list-group-item item-row" [class.selected]="selected.has('f' + folder.id)" [class.drop-target]="drag.isTarget(folder.id)"
+              [attr.draggable]="folder.user_can_change && renaming !== 'f' + folder.id" (dragstart)="onDragStart($event, 'f' + folder.id)" (dragend)="onDragEnd()"
+              (dragover)="onDragOver($event, folder.id)" (dragleave)="drag.leave()" (drop)="onDrop($event, folder.id)"
+              (click)="onRowClick($event, 'f' + folder.id)" (dblclick)="open(folder.id)">
+              <input type="checkbox" class="form-check-input m-0" [checked]="selected.has('f' + folder.id)" (click)="toggle('f' + folder.id, $event)" [attr.aria-label]="folder.name">
+              <span class="item-icon"><i-bs width="1.6em" height="1.6em" name="folder-fill" class="text-warning"></i-bs></span>
+              <div class="item-text">
+                @if (renaming === 'f' + folder.id) {
+                  <input id="rename-field" class="form-control form-control-sm" dir="auto" maxlength="255" autocomplete="off" [(ngModel)]="newName"
+                    (keydown.enter)="saveRename()" (keydown.escape)="cancelRename()" (blur)="saveRename()" aria-label="New name" i18n-aria-label="@@folder.rename.label">
+                } @else {
+                  <a class="item-name" draggable="false" [routerLink]="['/folders', folder.id]"><bdi>{{ folder.name }}</bdi></a>
+                  <small class="text-muted d-block" i18n="@@folder.summary">Documents: {{ folder.total_documents }} · Subfolders: {{ folder.total_folders }}</small>
+                }
+              </div>
+              <small class="text-muted item-size d-none d-sm-block"><bdi>{{ formatBytes(folder.size) }}</bdi></small>
+              <div ngbDropdown container="body" placement="bottom-end">
+                <button type="button" class="btn btn-sm btn-link item-menu" ngbDropdownToggle aria-label="Actions" i18n-aria-label="@@folder.actions"><i-bs name="three-dots-vertical"></i-bs></button>
+                <div ngbDropdownMenu class="shadow">
+                  <button ngbDropdownItem type="button" (click)="togglePinned(folder.id)"><i-bs name="pin-angle"></i-bs>&nbsp;
+                    @if (places.isPinned(folder.id)) {<ng-container i18n="@@folder.unpin">Unpin</ng-container>} @else {<ng-container i18n="@@folder.pin">Pin</ng-container>}
+                  </button>
+                  @if (folder.user_can_change) {
+                    <button ngbDropdownItem type="button" (click)="startRename('f' + folder.id)"><i-bs name="pencil"></i-bs>&nbsp;<ng-container i18n="@@folder.rename">Rename</ng-container></button>
+                    <button ngbDropdownItem type="button" (click)="move('f' + folder.id)"><i-bs name="folder-symlink"></i-bs>&nbsp;<ng-container i18n="@@folder.moveTo">Move to...</ng-container></button>
+                  }
+                  @if (canUpload) {
+                    <button ngbDropdownItem type="button" (click)="copy('f' + folder.id)"><i-bs name="files"></i-bs>&nbsp;<ng-container i18n="@@folder.copyTo">Copy to...</ng-container></button>
+                  }
+                  @if (folder.user_can_change) {
+                    <button ngbDropdownItem type="button" class="text-danger" (click)="delete(['f' + folder.id])"><i-bs name="trash"></i-bs>&nbsp;<ng-container i18n="@@folder.delete">Delete</ng-container></button>
+                  }
+                </div>
+              </div>
+            </div>
+          }
+          @if (foldersHaveMore) {
+            <button type="button" class="list-group-item list-group-item-action text-primary small" (click)="loadMoreFolders()" i18n="@@folder.tree.more">Show more</button>
+          }
+        }
+
+        <!-- Documents -->
+        @for (document of documents; track document.id) {
+          <div class="list-group-item item-row" [class.selected]="selected.has('d' + document.id)"
+            [attr.draggable]="canChangeDocuments && renaming !== 'd' + document.id" (dragstart)="onDragStart($event, 'd' + document.id)" (dragend)="onDragEnd()"
+            (click)="onRowClick($event, 'd' + document.id)">
+            <input type="checkbox" class="form-check-input m-0" [checked]="selected.has('d' + document.id)" (click)="toggle('d' + document.id, $event)" [attr.aria-label]="document.title">
+            <a class="item-icon doc-thumb" draggable="false" tabindex="-1" aria-hidden="true" [routerLink]="['/documents', document.id, 'details']">
+              <img [src]="thumbUrl(document)" alt="" loading="lazy" draggable="false">
+            </a>
+            <div class="item-text">
+              @if (renaming === 'd' + document.id) {
+                <input id="rename-field" class="form-control form-control-sm" dir="auto" maxlength="128" autocomplete="off" [(ngModel)]="newName"
+                  (keydown.enter)="saveRename()" (keydown.escape)="cancelRename()" (blur)="saveRename()" aria-label="New name" i18n-aria-label="@@folder.rename.label">
+              } @else {
+                <a class="item-name" draggable="false" [routerLink]="['/documents', document.id, 'details']"><bdi>{{ document.title }}</bdi></a>
+                <small class="text-muted d-block text-truncate">
                   @if (fileExtension(document)) {
                     <span class="badge text-bg-light border me-1">{{ fileExtension(document) }}</span>
                   }
                   {{ document.created | customDate }}
-                  @if (documentFolderName(document); as folderName) {
-                    · <i-bs width="0.9em" height="0.9em" name="folder"></i-bs> {{ folderName }}
+                  @if (documentPath(document); as where) {
+                    @if (document.folder) {
+                      · <a [routerLink]="['/folders', document.folder]"><i-bs width="0.9em" height="0.9em" name="folder"></i-bs> {{ where }}</a>
+                    } @else {
+                      · {{ where }}
+                    }
                   }
                 </small>
+              }
+            </div>
+            <small class="text-muted item-size d-none d-sm-block">@if (document.size !== null && document.size !== undefined) {<bdi>{{ formatBytes(document.size) }}</bdi>}</small>
+            <div ngbDropdown container="body" placement="bottom-end">
+              <button type="button" class="btn btn-sm btn-link item-menu" ngbDropdownToggle aria-label="Actions" i18n-aria-label="@@folder.actions"><i-bs name="three-dots-vertical"></i-bs></button>
+              <div ngbDropdownMenu class="shadow">
+                <a ngbDropdownItem [href]="downloadUrl(document)"><i-bs name="download"></i-bs>&nbsp;<ng-container i18n="@@folder.download">Download</ng-container></a>
+                @if (canChangeDocuments) {
+                  <button ngbDropdownItem type="button" (click)="startRename('d' + document.id)"><i-bs name="pencil"></i-bs>&nbsp;<ng-container i18n="@@folder.rename">Rename</ng-container></button>
+                  <button ngbDropdownItem type="button" (click)="move('d' + document.id)"><i-bs name="folder-symlink"></i-bs>&nbsp;<ng-container i18n="@@folder.moveTo">Move to...</ng-container></button>
+                }
+                @if (canUpload) {
+                  <button ngbDropdownItem type="button" (click)="copy('d' + document.id)"><i-bs name="files"></i-bs>&nbsp;<ng-container i18n="@@folder.copyTo">Copy to...</ng-container></button>
+                }
+                <button ngbDropdownItem type="button" class="text-danger" (click)="delete(['d' + document.id])"><i-bs name="trash"></i-bs>&nbsp;<ng-container i18n="@@folder.delete">Delete</ng-container></button>
               </div>
-              <a class="btn btn-sm btn-link" [href]="downloadUrl(document)" title="تنزيل الملف الأصلي">
-                <i-bs width="1em" height="1em" name="download"></i-bs>
-              </a>
+            </div>
+          </div>
+        }
+
+        @if ((loadingFolders && !searching) || loadingDocuments) {
+          @for (line of [1, 2, 3]; track line) {
+            <div class="list-group-item item-row placeholder-glow" aria-hidden="true">
+              <span class="placeholder rounded item-icon"></span>
+              <span class="placeholder rounded col-5"></span>
             </div>
           }
-        </div>
-        @if (documentCount > pageSize) {
-          <ngb-pagination class="d-flex justify-content-center mt-3" [collectionSize]="documentCount"
-            [pageSize]="pageSize" [page]="page" (pageChange)="onPageChange($event)" [maxSize]="5"
-            [rotate]="true" size="sm"></ngb-pagination>
         }
+      </div>
+
+      @if (!keys.length && !loadingFolders && !loadingDocuments) {
+        @if (searching) {
+          <pngx-empty-state icon="search" message="Nothing of this name was found." i18n-message="@@folder.search.nothing"></pngx-empty-state>
+        } @else if (current) {
+          <pngx-empty-state icon="folder" message="This folder is empty. Upload files, or drag documents here." i18n-message="@@folder.empty"></pngx-empty-state>
+        } @else {
+          <pngx-empty-state icon="folder" message="There are no folders yet. Create one, or upload a ZIP archive or a folder." i18n-message="@@folder.noneYet"></pngx-empty-state>
+        }
+      }
+
+      @if (documentCount > pageSize) {
+        <ngb-pagination class="d-flex justify-content-center mt-3" [collectionSize]="documentCount"
+          [pageSize]="pageSize" [page]="page" (pageChange)="onPageChange($event)" [maxSize]="5"
+          [rotate]="true" size="sm"></ngb-pagination>
       }
     }
   </section>

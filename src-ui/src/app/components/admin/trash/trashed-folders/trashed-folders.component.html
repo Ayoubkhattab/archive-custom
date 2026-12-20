@@ -1,0 +1,43 @@
+@if (folders.length) {
+  <h4 class="h6" id="trashed-folders" i18n="@@folder.tree.label">Folders</h4>
+  <div class="card border table-responsive mb-3">
+    <table class="table table-striped align-middle mb-0" aria-labelledby="trashed-folders">
+      <thead>
+        <tr>
+          <th scope="col" class="fw-normal" i18n>Name</th>
+          <th scope="col" class="fw-normal" i18n="@@folder.trash.contents">Contents</th>
+          <th scope="col" class="fw-normal d-none d-md-table-cell" i18n="@@folder.trash.deleted">Deleted</th>
+          <th scope="col" class="fw-normal" i18n>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (folder of folders; track folder.id) {
+          <tr>
+            <td>
+              <i-bs name="folder-fill" class="text-warning"></i-bs>&nbsp;<bdi>{{ folder.name }}</bdi>
+              <small class="d-block text-muted">{{ place(folder) }}</small>
+            </td>
+            <td class="small" i18n="@@folder.summary">Documents: {{ folder.documents }} · Subfolders: {{ folder.folders }}</td>
+            <td class="small d-none d-md-table-cell">{{ folder.deleted_at | customDate }} <bdi>{{ folder.deleted_by }}</bdi></td>
+            <td>
+              <button type="button" class="btn btn-sm btn-outline-secondary" [disabled]="busy !== undefined" (click)="restore(folder)">
+                @if (busy === folder.id) {
+                  <span class="spinner-border spinner-border-sm"></span>
+                } @else {
+                  <i-bs width="1em" height="1em" name="arrow-counterclockwise"></i-bs>
+                }&nbsp;<ng-container i18n>Restore</ng-container>
+              </button>
+              <button type="button" class="btn btn-sm btn-outline-danger" [disabled]="busy !== undefined" (click)="purge(folder)">
+                <i-bs width="1em" height="1em" name="trash"></i-bs>&nbsp;<ng-container i18n>Delete</ng-container>
+              </button>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  @if (count > 25) {
+    <ngb-pagination [pageSize]="25" [collectionSize]="count" [(page)]="page" [maxSize]="5" (pageChange)="reload()" size="sm"></ngb-pagination>
+  }
+  <h4 class="h6" i18n="@@folder.trash.documents">Documents</h4>
+}

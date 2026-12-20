@@ -32,8 +32,7 @@ import {
   DocumentService,
   SelectionDataItem,
 } from 'src/app/services/rest/document.service'
-import { FolderService } from 'src/app/services/rest/folder.service'
-import { buildFolderTree, flattenFolderTree } from 'src/app/data/folder'
+import { FolderActionsService } from 'src/app/services/folder-actions.service'
 import { SavedViewService } from 'src/app/services/rest/saved-view.service'
 import { StoragePathService } from 'src/app/services/rest/storage-path.service'
 import { TagService } from 'src/app/services/rest/tag.service'
@@ -81,7 +80,7 @@ export class BulkEditorComponent
   private correspondentService = inject(CorrespondentService)
   list = inject(DocumentListViewService)
   private documentService = inject(DocumentService)
-  private folderService = inject(FolderService)
+  private folderActions = inject(FolderActionsService)
   private modalService = inject(NgbModal)
   private openDocumentService = inject(OpenDocumentsService)
   private settings = inject(SettingsService)
@@ -271,28 +270,13 @@ export class BulkEditorComponent
     this.unsubscribeNotifier.complete()
   }
 
-  /** Folders offered by "move to folder"; null until loaded. */
-  folderOptions: { id: number; name: string; depth: number }[] | null = null
-
-  loadFolders() {
-    this.folderService
-      .list()
-      .pipe(first())
-      .subscribe({
-        next: (folders) =>
-          (this.folderOptions = flattenFolderTree(buildFolderTree(folders)).map(
-            (node) => ({
-              id: node.folder.id,
-              name: node.folder.name,
-              depth: node.depth,
-            })
-          )),
-        error: () => (this.folderOptions = []),
-      })
-  }
-
-  moveToFolder(folder: number | null) {
-    this.executeBulkOperation(null, 'set_folder', { folder })
+  async moveToFolder() {
+    const documents = Array.from(this.list.selected)
+    if (await this.folderActions.moveTo({ folders: [], documents })) {
+      this.list.reload()
+      this.list.reduceSelectionToFilter()
+      documents.forEach((id) => this.openDocumentService.refreshDocument(id))
+    }
   }
 
   private executeBulkOperation(

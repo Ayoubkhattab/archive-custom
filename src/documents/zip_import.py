@@ -21,9 +21,16 @@ into mojibake, so they are decoded again (see decode_entry_name).
 
 from __future__ import annotations
 
+import datetime
+import lzma
+import os
 import re
+import unicodedata
+import zipfile
+import zlib
 from dataclasses import dataclass
 from dataclasses import field
+from pathlib import Path
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
@@ -32,7 +39,7 @@ import pathvalidate
 from documents.utils import fit_filename
 
 if TYPE_CHECKING:
-    import zipfile
+    from collections.abc import Callable
 
 ZIP_MIME_TYPES = frozenset(
     {
@@ -55,6 +62,8 @@ _PACKAGE_MARKERS = ("[content_types].xml", "mimetype", "meta-inf/manifest.mf")
 
 _DRIVE = re.compile(r"^[A-Za-z]:$")
 _ARABIC = re.compile(r"[؀-ۿ]")
+_COPY_BUFFER = 1024 * 1024
+
 
 class ZipImportError(Exception):
     """
@@ -65,6 +74,20 @@ class ZipImportError(Exception):
     def __init__(self, message: str, code: str = "archive_damaged") -> None:
         super().__init__(message)
         self.code = code
+
+
+# What reading one entry raises when that entry is the problem: damaged data, a
+# compression method Python lacks (Windows uses Deflate64 for files over 2 GB)
+# or a password. An OSError, such as a full disk, is not about the entry.
+ENTRY_ERRORS = (
+    ZipImportError,
+    zipfile.BadZipFile,
+    NotImplementedError,
+    RuntimeError,
+    EOFError,
+    zlib.error,
+    lzma.LZMAError,
+)
 
 
 @dataclass
@@ -119,14 +142,21 @@ def decode_entry_name(info: zipfile.ZipInfo) -> str:
 
 
 def _clean_part(part: str) -> str:
+    # macOS writes "é" as two characters; the same name must be the same text.
+    part = unicodedata.normalize("NFC", part)
     # Shortened first: pathvalidate would cut off the extension.
     part = fit_filename(part.strip())
     return pathvalidate.sanitize_filename(part, replacement_text="_").strip()
 
 
+def raw_parts(name: str) -> list[str]:
+    """The names in an entry's path as they are, see split_entry_path."""
+    return [p for p in name.replace("\\", "/").split("/") if p not in ("", ".")]
+
+
 def split_entry_path(name: str) -> list[str] | None:
     """The folder names and file name of an entry, or None if it is unsafe."""
-    parts = [p for p in name.replace("\\", "/").split("/") if p not in ("", ".")]
+    parts = raw_parts(name)
     if not parts:
         return None
     if name.startswith(("/", "\\")) or _DRIVE.match(parts[0]):
@@ -139,12 +169,67 @@ def split_entry_path(name: str) -> list[str] | None:
     return cleaned
 
 
-def _ignored(parts: list[str]) -> bool:
+def is_junk(parts: list[str]) -> bool:
+    """What systems and programs leave behind, not the user's files."""
     if any(p.lower() in IGNORED_DIRECTORIES for p in parts[:-1]):
         return True
     name = parts[-1].lower()
     # "._report.pdf" is macOS metadata about "report.pdf", not a document.
     return name in IGNORED_FILES or name.startswith(("._", "~$"))
+
+
+def is_encrypted(info: zipfile.ZipInfo) -> bool:
+    return bool(info.flag_bits & _FLAG_ENCRYPTED)
+
+
+def looks_like_bomb(info: zipfile.ZipInfo, max_ratio: int) -> bool:
+    # Small files compress well legitimately (a page of zeros); only a large
+    # file growing enormously is a bomb.
+    return (
+        info.file_size > 10 * 1024 * 1024
+        and info.file_size > max(info.compress_size, 1) * max_ratio
+    )
+
+
+def extract_entry(
+    archive: zipfile.ZipFile,
+    info: zipfile.ZipInfo,
+    target: Path,
+    budget: int,
+    on_progress: Callable[[int], None] | None = None,
+) -> int:
+    """
+    Copy one entry out, never more than it declared: the sizes in a ZIP's
+    directory are what the limits were checked against, and a crafted archive
+    can lie about them.
+    """
+    allowed = min(info.file_size, budget)
+    written = 0
+    with archive.open(info) as source, target.open("wb") as out:
+        while chunk := source.read(_COPY_BUFFER):
+            written += len(chunk)
+            if written > allowed:
+                raise ZipImportError(
+                    "larger than declared"
+                    if written > info.file_size
+                    else "over the size limit",
+                )
+            out.write(chunk)
+            if on_progress:
+                on_progress(len(chunk))
+    return written
+
+
+def set_entry_time(target: Path, date_time: tuple[int, ...] | None) -> None:
+    """The consumer takes a document's date from it when it finds no other."""
+    if not date_time:
+        return
+    try:
+        # ZIP stores local wall-clock time without a zone.
+        stamp = datetime.datetime(*date_time).timestamp()  # noqa: DTZ001
+        os.utime(target, (stamp, stamp))
+    except (ValueError, OSError, OverflowError):
+        pass
 
 
 def plan_archive(
@@ -168,20 +253,15 @@ def plan_archive(
         if parts is None:
             plan.skipped.append((name, "unsafe path"))
             continue
-        if _ignored(parts):
+        if is_junk(parts):
             continue
-        if info.flag_bits & _FLAG_ENCRYPTED:
+        if is_encrypted(info):
             plan.skipped.append((name, "encrypted"))
             continue
         if info.file_size == 0:
             plan.skipped.append((name, "empty"))
             continue
-        # Small files compress well legitimately (a page of zeros); only a
-        # large file growing enormously is a bomb.
-        if (
-            info.file_size > 10 * 1024 * 1024
-            and info.file_size > max(info.compress_size, 1) * max_ratio
-        ):
+        if looks_like_bomb(info, max_ratio):
             raise ZipImportError(
                 f"«{name}» unpacks to {info.file_size} bytes from "
                 f"{info.compress_size}; the archive looks like a ZIP bomb.",

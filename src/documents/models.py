@@ -20,11 +20,15 @@ if settings.AUDIT_LOG_ENABLED:
     from auditlog.registry import auditlog
 
 from django.db.models import Case
+from django.db.models import F
+from django.db.models import Value
 from django.db.models.functions import Cast
+from django.db.models.functions import Concat
 from django.db.models.functions import Substr
 from django_softdelete.models import SoftDeleteModel
 
 from documents.data_models import DocumentSource
+from documents.folder_names import sibling_key
 from documents.parsers import get_default_file_extension
 from documents.parsers import is_mime_type_supported
 
@@ -229,12 +233,22 @@ class StoragePath(MatchingModel):
         verbose_name_plural = _("storage paths")
 
 
+class LiveFolderManager(models.Manager):
+    """Folders that are not in the trash."""
+
+    def get_queryset(self):
+        return super().get_queryset().filter(deleted_at__isnull=True)
+
+
 class Folder(ModelWithOwner):
     """
     A folder documents are filed in, such as one of the folders of an uploaded
-    ZIP archive. Folders nest. To delete one with the documents in it, use
-    documents.folders.delete_folder_with_documents; delete() alone leaves the
-    documents behind, outside any folder.
+    ZIP archive. Folders nest. To move one to the trash with the documents in
+    it, use documents.folder_operations.trash_folder; delete() removes the row
+    for good and leaves the documents behind, outside any folder.
+
+    save() keeps path, depth and sibling_key right, also those of the folders
+    below. QuerySet.update() does not.
     """
 
     MAX_NESTING_DEPTH: Final[int] = 20
@@ -252,6 +266,54 @@ class Folder(ModelWithOwner):
 
     created = models.DateTimeField(_("created"), default=timezone.now, editable=False)
 
+    # Ids from the top-level folder down to this one: "/4/17/". Ids rather than
+    # names, so that renaming a folder changes one row.
+    path = models.CharField(
+        _("path"),
+        max_length=255,
+        default="",
+        editable=False,
+        db_index=True,
+    )
+
+    # 1 for a top-level folder.
+    depth = models.PositiveSmallIntegerField(_("depth"), default=1, editable=False)
+
+    # See folder_names.sibling_key. Null in the trash, and for a folder that
+    # already shared its name with another when this was introduced.
+    sibling_key = models.CharField(
+        max_length=64,
+        null=True,
+        unique=True,
+        default=None,
+        editable=False,
+    )
+
+    deleted_at = models.DateTimeField(
+        _("deleted at"),
+        null=True,
+        default=None,
+        editable=False,
+        db_index=True,
+    )
+
+    deleted_by = models.ForeignKey(
+        User,
+        null=True,
+        default=None,
+        editable=False,
+        related_name="+",
+        on_delete=models.SET_NULL,
+        verbose_name=_("deleted by"),
+    )
+
+    # The same for all folders that were deleted together, and the
+    # transaction_id of the documents that went with them.
+    trash_id = models.UUIDField(null=True, default=None, editable=False, db_index=True)
+
+    objects = LiveFolderManager()
+    all_objects = models.Manager()
+
     class Meta:
         ordering = ("name",)
         verbose_name = _("folder")
@@ -264,6 +326,52 @@ class Folder(ModelWithOwner):
 
     def __str__(self) -> str:
         return self.name
+
+    def save(self, *args, **kwargs):
+        created = self._state.adding
+        self.sibling_key = self._current_sibling_key()
+        if (fields := kwargs.get("update_fields")) is not None:
+            kwargs["update_fields"] = {*fields, "sibling_key"}
+        super().save(*args, **kwargs)
+        self._update_place(created=created)
+
+    def _current_sibling_key(self) -> str | None:
+        if self.deleted_at is not None:
+            return None
+        key = sibling_key(self.parent_id, self.owner_id, self.name)
+        if (
+            self.sibling_key is None
+            and not self._state.adding
+            and Folder.all_objects.filter(sibling_key=key).exclude(pk=self.pk).exists()
+        ):
+            # One of two folders that had the same name before names had to
+            # differ: it stays usable as it is.
+            return None
+        return key
+
+    def _update_place(self, *, created: bool) -> None:
+        above, level = "/", 0
+        if self.parent_id is not None:
+            above, level = Folder.all_objects.values_list("path", "depth").get(
+                pk=self.parent_id,
+            )
+        path, depth = f"{above}{self.pk}/", level + 1
+        if (self.path, self.depth) == (path, depth):
+            return
+        former_path, former_depth = self.path, self.depth
+        self.path, self.depth = path, depth
+        Folder.all_objects.filter(pk=self.pk).update(path=path, depth=depth)
+        if former_path and not created:
+            Folder.all_objects.filter(path__startswith=former_path).exclude(
+                pk=self.pk,
+            ).update(
+                path=Concat(
+                    Value(path),
+                    Substr("path", len(former_path) + 1),
+                    output_field=models.CharField(),
+                ),
+                depth=F("depth") + (depth - former_depth),
+            )
 
 
 class Document(SoftDeleteModel, ModelWithOwner):
@@ -334,8 +442,24 @@ class Document(SoftDeleteModel, ModelWithOwner):
         _("checksum"),
         max_length=32,
         editable=False,
-        unique=True,
         help_text=_("The checksum of the original document."),
+    )
+
+    # 0 unless the user asked to keep a file the archive already has, or copied
+    # it. Together with the checksum it is unique, so that the same file is
+    # still refused when it is merely uploaded twice.
+    copy_number = models.PositiveIntegerField(
+        _("copy number"),
+        default=0,
+        editable=False,
+    )
+
+    size = models.PositiveBigIntegerField(
+        _("size"),
+        null=True,
+        default=None,
+        editable=False,
+        help_text=_("Size of the original file in bytes."),
     )
 
     archive_checksum = models.CharField(
@@ -514,6 +638,22 @@ class Document(SoftDeleteModel, ModelWithOwner):
         ordering = ("-created",)
         verbose_name = _("document")
         verbose_name_plural = _("documents")
+        constraints = [
+            models.UniqueConstraint(
+                fields=["checksum", "copy_number"],
+                name="documents_document_unique_content",
+            ),
+        ]
+
+    def restore(self, *args, **kwargs):
+        if (
+            self.folder_id is not None
+            and not Folder.objects.filter(pk=self.folder_id).exists()
+        ):
+            # Its folder is still in the trash, where nobody would find it.
+            self.folder_id = None
+            Document.global_objects.filter(pk=self.pk).update(folder=None)
+        return super().restore(*args, **kwargs)
 
     def __str__(self) -> str:
         created = self.created.isoformat()
@@ -1239,7 +1379,7 @@ if settings.AUDIT_LOG_ENABLED:
     auditlog.register(
         Document,
         m2m_fields={"tags"},
-        exclude_fields=["modified"],
+        exclude_fields=["modified", "size", "copy_number"],
     )
     auditlog.register(Correspondent)
     auditlog.register(Tag)
@@ -1869,3 +2009,238 @@ class WorkflowRun(SoftDeleteModel):
 
     def __str__(self):
         return f"WorkflowRun of {self.workflow} at {self.run_at} on {self.document}"
+
+
+class FolderOperation(models.Model):
+    """
+    One thing a user did to folders: the audit log, and what undoing it needs.
+    Written in the same transaction as the change itself.
+    """
+
+    class Kind(models.TextChoices):
+        CREATE = ("create", _("Created"))
+        RENAME = ("rename", _("Renamed"))
+        MOVE = ("move", _("Moved"))
+        COPY = ("copy", _("Copied"))
+        DELETE = ("delete", _("Moved to the trash"))
+        RESTORE = ("restore", _("Restored"))
+        PURGE = ("purge", _("Deleted for good"))
+        IMPORT = ("import", _("Imported"))
+        UNDO = ("undo", _("Undone"))
+
+    class Status(models.TextChoices):
+        RUNNING = ("running", _("Running"))
+        DONE = ("done", _("Done"))
+        FAILED = ("failed", _("Failed"))
+
+    kind = models.CharField(_("kind"), max_length=16, choices=Kind.choices)
+
+    status = models.CharField(
+        _("status"),
+        max_length=16,
+        choices=Status.choices,
+        default=Status.DONE,
+    )
+
+    user = models.ForeignKey(
+        User,
+        null=True,
+        related_name="+",
+        on_delete=models.SET_NULL,
+        verbose_name=_("user"),
+    )
+
+    # Kept when the account is deleted.
+    username = models.CharField(_("username"), max_length=150, blank=True)
+
+    created = models.DateTimeField(_("created"), default=timezone.now, db_index=True)
+
+    # Paths as they read at the time, for people.
+    source = models.TextField(_("from"), blank=True)
+    destination = models.TextField(_("to"), blank=True)
+
+    # Every single change in order, see documents/folder_operations.py.
+    changes = models.JSONField(default=list)
+
+    # Numbers and reasons shown to the user.
+    summary = models.JSONField(default=dict)
+
+    undone_at = models.DateTimeField(_("undone at"), null=True, default=None)
+
+    class Meta:
+        ordering = ("-created", "-pk")
+        verbose_name = _("folder operation")
+        verbose_name_plural = _("folder operations")
+
+    def __str__(self) -> str:
+        return f"{self.kind} by {self.username} at {self.created}"
+
+
+class FolderImport(ModelWithOwner):
+    """
+    The upload of a ZIP archive or of a folder: looked into first, carried out
+    once the user confirms, see documents/folder_import.py.
+    """
+
+    class Kind(models.TextChoices):
+        ZIP = ("zip", _("ZIP archive"))
+        FOLDER = ("folder", _("Folder"))
+
+    class Status(models.TextChoices):
+        ANALYZING = ("analyzing", _("Analyzing"))
+        READY = ("ready", _("Waiting for confirmation"))
+        IMPORTING = ("importing", _("Unpacking"))
+        PROCESSING = ("processing", _("Processing files"))
+        CANCELLING = ("cancelling", _("Being cancelled"))
+        DONE = ("done", _("Done"))
+        FAILED = ("failed", _("Failed"))
+        CANCELLED = ("cancelled", _("Cancelled"))
+        ROLLED_BACK = ("rolled_back", _("Rolled back"))
+
+    class Conflict(models.TextChoices):
+        SKIP = ("skip", _("Skip"))
+        OVERWRITE = ("overwrite", _("Overwrite"))
+        RENAME = ("rename", _("Rename"))
+        KEEP_BOTH = ("keep_both", _("Keep both"))
+
+    kind = models.CharField(_("kind"), max_length=16, choices=Kind.choices)
+    status = models.CharField(
+        _("status"),
+        max_length=16,
+        choices=Status.choices,
+        default=Status.ANALYZING,
+        db_index=True,
+    )
+
+    source_name = models.CharField(_("source"), max_length=255)
+    source_size = models.PositiveBigIntegerField(_("size"), default=0)
+    # The archive, until it is unpacked.
+    file = models.CharField(max_length=1024, blank=True)
+
+    # Where it goes: new_segments below `destination`, or below the top level.
+    destination = models.ForeignKey(
+        Folder,
+        null=True,
+        related_name="+",
+        on_delete=models.SET_NULL,
+        verbose_name=_("destination"),
+    )
+    # Tells "the top level" from a destination that no longer exists.
+    into_root = models.BooleanField(default=False)
+    new_segments = models.JSONField(default=list)
+    create_segments = models.BooleanField(default=False)
+    # All names from the top level down, as confirmed by the user.
+    classification_path = models.JSONField(default=list)
+
+    keep_root = models.BooleanField(default=True)
+    include_junk = models.BooleanField(default=False)
+    include_empty_folders = models.BooleanField(default=True)
+    on_conflict = models.CharField(
+        max_length=16,
+        choices=Conflict.choices,
+        default=Conflict.RENAME,
+    )
+    keep_duplicates = models.BooleanField(default=False)
+
+    # Folders without files, which have no item of their own.
+    empty_folders = models.JSONField(default=list)
+    created_folders = models.JSONField(default=list)
+
+    files_total = models.PositiveIntegerField(default=0)
+    files_done = models.PositiveIntegerField(default=0)
+    bytes_total = models.PositiveBigIntegerField(default=0)
+    bytes_done = models.PositiveBigIntegerField(default=0)
+    current_file = models.TextField(blank=True)
+
+    error_code = models.CharField(max_length=64, blank=True)
+    error = models.TextField(blank=True)
+
+    created = models.DateTimeField(_("created"), default=timezone.now, db_index=True)
+    modified = models.DateTimeField(_("modified"), auto_now=True, db_index=True)
+    started = models.DateTimeField(_("started"), null=True, default=None)
+    finished = models.DateTimeField(_("finished"), null=True, default=None)
+
+    class Meta:
+        ordering = ("-created", "-pk")
+        verbose_name = _("folder import")
+        verbose_name_plural = _("folder imports")
+
+    def __str__(self) -> str:
+        return f"{self.source_name} ({self.status})"
+
+
+class FolderImportItem(models.Model):
+    """One file of a FolderImport."""
+
+    class Status(models.TextChoices):
+        PLANNED = ("planned", _("Planned"))
+        # Of an uploaded folder: the browser has yet to send it.
+        AWAITING = ("awaiting", _("Waiting for the upload"))
+        QUEUED = ("queued", _("Being processed"))
+        DONE = ("done", _("Done"))
+        SKIPPED = ("skipped", _("Skipped"))
+        FAILED = ("failed", _("Failed"))
+        CANCELLED = ("cancelled", _("Cancelled"))
+        ROLLED_BACK = ("rolled_back", _("Rolled back"))
+
+    folder_import = models.ForeignKey(
+        FolderImport,
+        related_name="items",
+        on_delete=models.CASCADE,
+    )
+    # Its place in the archive, or in the list the browser sent.
+    position = models.PositiveIntegerField()
+
+    # As the archive names it, and the same cleaned up.
+    source_path = models.TextField()
+    folders = models.JSONField(default=list)
+    name = models.CharField(max_length=255, blank=True)
+
+    size = models.PositiveBigIntegerField(default=0)
+    checksum = models.CharField(max_length=32, blank=True)
+    # Why it cannot be imported; empty if it can.
+    blocked = models.CharField(max_length=32, blank=True)
+    # What the user should know about it.
+    notes = models.JSONField(default=list)
+
+    # The user's decision for this file; empty for the import's own.
+    resolution = models.CharField(
+        max_length=16,
+        choices=FolderImport.Conflict.choices,
+        blank=True,
+    )
+    # Another place below the destination, chosen by the user.
+    mapped_to = models.JSONField(null=True, default=None)
+
+    status = models.CharField(
+        max_length=16,
+        choices=Status.choices,
+        default=Status.PLANNED,
+    )
+    final_name = models.CharField(max_length=255, blank=True)
+    error_code = models.CharField(max_length=64, blank=True)
+    error = models.TextField(blank=True)
+
+    # Plain ids: deleting a document must not change what happened.
+    folder_id = models.IntegerField(null=True, default=None)
+    document_id = models.IntegerField(null=True, default=None)
+    replaced_document_id = models.IntegerField(null=True, default=None)
+    task_id = models.CharField(max_length=255, blank=True)
+
+    class Meta:
+        ordering = ("position",)
+        constraints = [
+            models.UniqueConstraint(
+                fields=["folder_import", "position"],
+                name="documents_folderimportitem_position",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["folder_import", "status"],
+                name="documents_folderimport_status",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return self.source_path

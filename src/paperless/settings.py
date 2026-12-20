@@ -1115,6 +1115,16 @@ if IMAGES_ENABLED and _image_sweep_cron != "disable":
         "options": {"expires": 29.0 * 60.0},
     }
 
+# Expired folders in the trash and abandoned uploads (documents.tasks.folder_upkeep)
+_folder_upkeep_cron = os.getenv("PAPERLESS_FOLDER_UPKEEP_TASK_CRON", "30 1 * * *")
+if _folder_upkeep_cron != "disable":
+    _m, _h, _dom, _mon, _dow = _folder_upkeep_cron.split(" ")
+    CELERY_BEAT_SCHEDULE["Folder upkeep"] = {
+        "task": "documents.tasks.folder_upkeep",
+        "schedule": crontab(_m, _h, _dow, _dom, _mon),
+        "options": {"expires": 23.0 * 60.0 * 60.0},
+    }
+
 # https://docs.celeryq.dev/en/stable/userguide/configuration.html#beat-schedule-filename
 CELERY_BEAT_SCHEDULE_FILENAME = str(DATA_DIR / "celerybeat-schedule.db")
 
@@ -1251,6 +1261,22 @@ CONSUMER_ZIP_MAX_UNCOMPRESSED_MB: Final[int] = __get_int(
     20 * 1024,
 )
 CONSUMER_ZIP_MAX_RATIO: Final[int] = __get_int("PAPERLESS_CONSUMER_ZIP_MAX_RATIO", 200)
+# Largest single file imported from an archive or folder; 0 for no limit.
+CONSUMER_ZIP_MAX_FILE_MB: Final[int] = __get_int(
+    "PAPERLESS_CONSUMER_ZIP_MAX_FILE_MB",
+    4 * 1024,
+)
+# Files of a folder uploaded as a whole. Higher than for an archive: they are
+# sent one by one and need no space to be unpacked.
+FOLDER_IMPORT_MAX_FILES: Final[int] = __get_int(
+    "PAPERLESS_FOLDER_IMPORT_MAX_FILES",
+    20_000,
+)
+# An uploaded archive is kept this long while nobody confirms its import.
+FOLDER_IMPORT_EXPIRY_HOURS: Final[int] = __get_int(
+    "PAPERLESS_FOLDER_IMPORT_EXPIRY_HOURS",
+    24,
+)
 
 CONSUMER_RECURSIVE = __get_boolean("PAPERLESS_CONSUMER_RECURSIVE")
 

@@ -62,6 +62,7 @@ nav:
   - index.md
   - setup.md
   - 'Basic Usage': usage.md
+  - 'Folders': folders.md
   - configuration.md
   - administration.md
   - advanced_usage.md

@@ -17,6 +17,8 @@ from drf_spectacular.views import SpectacularSwaggerView
 from rest_framework.routers import DefaultRouter
 
 from documents.upload_queue_views import UploadQueueViewSet
+from documents.folder_views import FolderImportViewSet
+from documents.folder_views import FolderViewSet
 from documents.views import BulkDownloadView
 from documents.views import BulkEditObjectsView
 from documents.views import BulkEditView
@@ -28,7 +30,6 @@ from documents.views import DocumentAskView
 from documents.views import DocumentAskWarmView
 from documents.views import DocumentClassificationViewSet
 from documents.views import DocumentTypeViewSet
-from documents.views import FolderViewSet
 from documents.views import GlobalSearchView
 from documents.views import IndexView
 from documents.views import LogViewSet
@@ -87,6 +88,11 @@ api_router.register(r"tags", TagViewSet)
 api_router.register(r"saved_views", SavedViewViewSet)
 api_router.register(r"storage_paths", StoragePathViewSet)
 api_router.register(r"folders", FolderViewSet, basename="folders")
+api_router.register(
+    r"folder_imports",
+    FolderImportViewSet,
+    basename="folder_imports",
+)
 api_router.register(r"tasks", TasksViewSet, basename="tasks")
 api_router.register(r"upload_queue", UploadQueueViewSet, basename="upload_queue")
 api_router.register(r"users", UserViewSet, basename="users")

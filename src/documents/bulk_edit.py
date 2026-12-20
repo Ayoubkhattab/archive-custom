@@ -366,6 +366,7 @@ def rotate(doc_ids: list[int], degrees: int) -> Literal["OK"]:
                     page.rotate(degrees, relative=True)
                 pdf.save()
                 doc.checksum = hashlib.md5(doc.source_path.read_bytes()).hexdigest()
+                doc.size = doc.source_path.stat().st_size
                 doc.save()
                 rotate_tasks.append(
                     update_document_content_maybe_archive_file.s(
@@ -555,6 +556,7 @@ def delete_pages(doc_ids: list[int], pages: list[int]) -> Literal["OK"]:
             pdf.remove_unreferenced_resources()
             pdf.save()
             doc.checksum = hashlib.md5(doc.source_path.read_bytes()).hexdigest()
+            doc.size = doc.source_path.stat().st_size
             if doc.page_count is not None:
                 doc.page_count = doc.page_count - len(pages)
             doc.save()
@@ -619,6 +621,7 @@ def edit_pdf(
             # replace the original document with the edited one
             temp_path.replace(doc.source_path)
             doc.checksum = hashlib.md5(doc.source_path.read_bytes()).hexdigest()
+            doc.size = doc.source_path.stat().st_size
             doc.page_count = len(pdf.pages)
             doc.save()
             update_document_content_maybe_archive_file.delay(document_id=doc.id)
@@ -692,6 +695,7 @@ def remove_password(
                     # replace the original document with the unprotected one
                     temp_path.replace(doc.source_path)
                     doc.checksum = hashlib.md5(doc.source_path.read_bytes()).hexdigest()
+                    doc.size = doc.source_path.stat().st_size
                     doc.page_count = len(pdf.pages)
                     doc.save()
                     update_document_content_maybe_archive_file.delay(document_id=doc.id)

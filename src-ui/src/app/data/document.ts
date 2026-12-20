@@ -122,6 +122,9 @@ export interface Document extends ObjectWithPermissions {
   /** The folder the document is filed in (see data/folder.ts). */
   folder?: number | null
 
+  /** Size of the original file in bytes; null while it is not known yet. */
+  size?: number | null
+
   title?: string
 
   content?: string

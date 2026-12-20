@@ -13482,6 +13482,906 @@
         <source>Manage</source>
         <target state="translated">إدارة</target>
       </trans-unit>
+      <trans-unit id="folder.tree.label" datatype="html">
+        <source>Folders</source>
+        <target state="translated">المجلدات</target>
+      </trans-unit>
+      <trans-unit id="folder.trash.contents" datatype="html">
+        <source>Contents</source>
+        <target state="translated">المحتويات</target>
+      </trans-unit>
+      <trans-unit id="folder.trash.deleted" datatype="html">
+        <source>Deleted</source>
+        <target state="translated">تاريخ الحذف</target>
+      </trans-unit>
+      <trans-unit id="folder.summary" datatype="html">
+        <source>Documents: <x id="INTERPOLATION" equiv-text="{{ folder.documents }}"/> · Subfolders: <x id="INTERPOLATION_1" equiv-text="{{ folder.folders }}"/></source>
+        <target state="translated">المستندات: <x id="INTERPOLATION" equiv-text="{{ folder.documents }}"/> · المجلدات الفرعية: <x id="INTERPOLATION_1" equiv-text="{{ folder.folders }}"/></target>
+      </trans-unit>
+      <trans-unit id="folder.trash.documents" datatype="html">
+        <source>Documents</source>
+        <target state="translated">المستندات</target>
+      </trans-unit>
+      <trans-unit id="folder.topLevel" datatype="html">
+        <source>Top level</source>
+        <target state="translated">المستوى الأعلى</target>
+      </trans-unit>
+      <trans-unit id="folder.restored" datatype="html">
+        <source>Restored to: <x id="PH" equiv-text="results[0].path"/></source>
+        <target state="translated">استُعيد إلى: <x id="PH" equiv-text="results[0].path"/></target>
+      </trans-unit>
+      <trans-unit id="folder.open" datatype="html">
+        <source>Open the folder</source>
+        <target state="translated">فتح المجلد</target>
+      </trans-unit>
+      <trans-unit id="folder.purge.title" datatype="html">
+        <source>Delete “<x id="PH" equiv-text="folder.name"/>” for good?</source>
+        <target state="translated">حذف «<x id="PH" equiv-text="folder.name"/>» نهائياً؟</target>
+      </trans-unit>
+      <trans-unit id="folder.purge.message" datatype="html">
+        <source>Documents: <x id="PH" equiv-text="folder.documents"/> · Subfolders: <x id="PH_1" equiv-text="folder.folders"/>. They cannot be restored afterwards.</source>
+        <target state="translated">المستندات: <x id="PH" equiv-text="folder.documents"/> · المجلدات الفرعية: <x id="PH_1" equiv-text="folder.folders"/>. لا يمكن استعادتها بعد ذلك.</target>
+      </trans-unit>
+      <trans-unit id="folder.purge.confirm" datatype="html">
+        <source>Delete for good</source>
+        <target state="translated">حذف نهائي</target>
+      </trans-unit>
+      <trans-unit id="folder.cancel" datatype="html">
+        <source>Cancel</source>
+        <target state="translated">إلغاء</target>
+      </trans-unit>
+      <trans-unit id="folder.conflict.title" datatype="html">
+        <source>These names are taken there</source>
+        <target state="translated">هذه الأسماء مستعملة هناك</target>
+      </trans-unit>
+      <trans-unit id="folder.conflict.more" datatype="html">
+        <source>and <x id="INTERPOLATION" equiv-text="{{ more }}"/> more</source>
+        <target state="translated">و<x id="INTERPOLATION" equiv-text="{{ more }}"/> أخرى</target>
+      </trans-unit>
+      <trans-unit id="folder.conflict.question" datatype="html">
+        <source>What should happen to all of them?</source>
+        <target state="translated">ماذا تريد أن يحدث لها جميعاً؟</target>
+      </trans-unit>
+      <trans-unit id="folder.conflict.apply" datatype="html">
+        <source>Continue</source>
+        <target state="translated">متابعة</target>
+      </trans-unit>
+      <trans-unit id="folder.conflict.rename.hint" datatype="html">
+        <source>The moved one gets a number, such as “Report (2)”.</source>
+        <target state="translated">يأخذ العنصر المنقول رقماً، مثل «تقرير (2)».</target>
+      </trans-unit>
+      <trans-unit id="folder.conflict.keepBoth.hint" datatype="html">
+        <source>Documents may have the same name. Folders get a number.</source>
+        <target state="translated">يمكن أن تحمل المستندات الاسم نفسه. أما المجلدات فتأخذ رقماً.</target>
+      </trans-unit>
+      <trans-unit id="folder.conflict.overwrite.hint" datatype="html">
+        <source>The documents there go to the trash. Folders are merged.</source>
+        <target state="translated">تنتقل المستندات الموجودة هناك إلى سلة المهملات، وتُدمج المجلدات.</target>
+      </trans-unit>
+      <trans-unit id="folder.conflict.skip.hint" datatype="html">
+        <source>What has a taken name stays where it is.</source>
+        <target state="translated">ما كان اسمه مستعملاً يبقى في مكانه.</target>
+      </trans-unit>
+      <trans-unit id="folder.import.title" datatype="html">
+        <source>Import</source>
+        <target state="translated">استيراد</target>
+      </trans-unit>
+      <trans-unit id="folder.upload.title" datatype="html">
+        <source>Upload files</source>
+        <target state="translated">رفع ملفات</target>
+      </trans-unit>
+      <trans-unit id="folder.import.where" datatype="html">
+        <source>Choose the classification path the files go to. Nothing is stored before you have confirmed it.</source>
+        <target state="translated">اختر مسار التصنيف الذي تذهب إليه الملفات. لا يُخزَّن شيء قبل أن تؤكده.</target>
+      </trans-unit>
+      <trans-unit id="folder.import.destination" datatype="html">
+        <source>Destination:</source>
+        <target state="translated">الوجهة:</target>
+      </trans-unit>
+      <trans-unit id="folder.import.noDestination" datatype="html">
+        <source>No destination chosen yet.</source>
+        <target state="translated">لم تُختر وجهة بعد.</target>
+      </trans-unit>
+      <trans-unit id="folder.import.sending" datatype="html">
+        <source>Sending the archive...</source>
+        <target state="translated">جارٍ إرسال الملف المضغوط...</target>
+      </trans-unit>
+      <trans-unit id="folder.import.planning" datatype="html">
+        <source>Preparing the preview...</source>
+        <target state="translated">جارٍ تجهيز المعاينة...</target>
+      </trans-unit>
+      <trans-unit id="folder.import.progress" datatype="html">
+        <source>Progress</source>
+        <target state="translated">التقدم</target>
+      </trans-unit>
+      <trans-unit id="folder.import.newSegments" datatype="html">
+        <source>New folders on the way: <x id="INTERPOLATION" equiv-text="{{ preview.new_segments.length }}"/></source>
+        <target state="translated">مجلدات جديدة في المسار: <x id="INTERPOLATION" equiv-text="{{ preview.new_segments.length }}"/></target>
+      </trans-unit>
+      <trans-unit id="folder.import.filesIn" datatype="html">
+        <source>files will be added</source>
+        <target state="translated">ملفاً سيُضاف</target>
+      </trans-unit>
+      <trans-unit id="folder.import.newFolders" datatype="html">
+        <source>new folders</source>
+        <target state="translated">مجلداً جديداً</target>
+      </trans-unit>
+      <trans-unit id="folder.import.existingFolders" datatype="html">
+        <source>existing folders</source>
+        <target state="translated">مجلداً موجوداً</target>
+      </trans-unit>
+      <trans-unit id="folder.import.leftOut" datatype="html">
+        <source>left out</source>
+        <target state="translated">مستبعداً</target>
+      </trans-unit>
+      <trans-unit id="folder.import.options" datatype="html">
+        <source>Options</source>
+        <target state="translated">الخيارات</target>
+      </trans-unit>
+      <trans-unit id="folder.import.rootQuestion" datatype="html">
+        <source>The main folder of the archive</source>
+        <target state="translated">المجلد الرئيسي في الملف المضغوط</target>
+      </trans-unit>
+      <trans-unit id="folder.import.keepRoot" datatype="html">
+        <source>Keep its main folder as a subfolder of the destination (recommended)</source>
+        <target state="translated">إبقاء المجلد الرئيسي مجلداً فرعياً داخل الوجهة (مستحسن)</target>
+      </trans-unit>
+      <trans-unit id="folder.import.contentsOnly" datatype="html">
+        <source>Put the contents directly into the destination</source>
+        <target state="translated">وضع المحتويات مباشرة في الوجهة</target>
+      </trans-unit>
+      <trans-unit id="folder.import.onConflict" datatype="html">
+        <source>If a name is taken</source>
+        <target state="translated">إذا كان الاسم مستعملاً</target>
+      </trans-unit>
+      <trans-unit id="folder.import.keepDuplicates" datatype="html">
+        <source>Also add files the archive already has</source>
+        <target state="translated">إضافة الملفات الموجودة أصلاً في الأرشيف أيضاً</target>
+      </trans-unit>
+      <trans-unit id="folder.import.emptyFolders" datatype="html">
+        <source>Create empty folders too</source>
+        <target state="translated">إنشاء المجلدات الفارغة أيضاً</target>
+      </trans-unit>
+      <trans-unit id="folder.import.junk" datatype="html">
+        <source>Include system files (__MACOSX, .DS_Store, Thumbs.db)</source>
+        <target state="translated">تضمين ملفات النظام (__MACOSX و.DS_Store وThumbs.db)</target>
+      </trans-unit>
+      <trans-unit id="folder.import.result" datatype="html">
+        <source>Folders afterwards</source>
+        <target state="translated">المجلدات بعد الاستيراد</target>
+      </trans-unit>
+      <trans-unit id="folder.new" datatype="html">
+        <source>new</source>
+        <target state="translated">جديد</target>
+      </trans-unit>
+      <trans-unit id="folder.import.folderFiles" datatype="html">
+        <source>files: <x id="INTERPOLATION" equiv-text="{{ folder.files }}"/></source>
+        <target state="translated">الملفات: <x id="INTERPOLATION" equiv-text="{{ folder.files }}"/></target>
+      </trans-unit>
+      <trans-unit id="folder.import.noFolders" datatype="html">
+        <source>No folder is created.</source>
+        <target state="translated">لن يُنشأ أي مجلد.</target>
+      </trans-unit>
+      <trans-unit id="folder.import.showAll" datatype="html">
+        <source>Show <x id="INTERPOLATION" equiv-text="{{ hiddenFolders }}"/> more</source>
+        <target state="translated">عرض <x id="INTERPOLATION" equiv-text="{{ hiddenFolders }}"/> أخرى</target>
+      </trans-unit>
+      <trans-unit id="folder.import.issues" datatype="html">
+        <source>What needs a look</source>
+        <target state="translated">ما يحتاج إلى انتباهك</target>
+      </trans-unit>
+      <trans-unit id="folder.import.file" datatype="html">
+        <source>File</source>
+        <target state="translated">الملف</target>
+      </trans-unit>
+      <trans-unit id="folder.import.why" datatype="html">
+        <source>Remark</source>
+        <target state="translated">ملاحظة</target>
+      </trans-unit>
+      <trans-unit id="folder.import.decision" datatype="html">
+        <source>What to do</source>
+        <target state="translated">الإجراء</target>
+      </trans-unit>
+      <trans-unit id="folder.import.otherFolder" datatype="html">
+        <source>Other folder</source>
+        <target state="translated">مجلد آخر</target>
+      </trans-unit>
+      <trans-unit id="folder.import.skipped" datatype="html">
+        <source>left out</source>
+        <target state="translated">مستبعد</target>
+      </trans-unit>
+      <trans-unit id="folder.import.asAbove" datatype="html">
+        <source>As chosen above</source>
+        <target state="translated">حسب الاختيار أعلاه</target>
+      </trans-unit>
+      <trans-unit id="folder.import.mapExample" datatype="html">
+        <source>Letters &gt; 2024</source>
+        <target state="translated">الخطابات &gt; 2024</target>
+      </trans-unit>
+      <trans-unit id="folder.import.filesDone" datatype="html">
+        <source>Files: <x id="INTERPOLATION" equiv-text="{{ current.files_done }}"/> of <x id="INTERPOLATION_1" equiv-text="{{ current.files_total }}"/></source>
+        <target state="translated">الملفات: <x id="INTERPOLATION" equiv-text="{{ current.files_done }}"/> من <x id="INTERPOLATION_1" equiv-text="{{ current.files_total }}"/></target>
+      </trans-unit>
+      <trans-unit id="folder.import.foldersCreated" datatype="html">
+        <source>Folders created: <x id="INTERPOLATION" equiv-text="{{ current.created_folders.length }}"/></source>
+        <target state="translated">المجلدات المُنشأة: <x id="INTERPOLATION" equiv-text="{{ current.created_folders.length }}"/></target>
+      </trans-unit>
+      <trans-unit id="folder.import.keepPageOpen" datatype="html">
+        <source>You can close this window. Keep the page open until all files are sent.</source>
+        <target state="translated">يمكنك إغلاق هذه النافذة. أبقِ الصفحة مفتوحة حتى تُرسل كل الملفات.</target>
+      </trans-unit>
+      <trans-unit id="folder.import.mayClose" datatype="html">
+        <source>You can close this window, it goes on without it.</source>
+        <target state="translated">يمكنك إغلاق هذه النافذة، فالعمل يستمر بدونها.</target>
+      </trans-unit>
+      <trans-unit id="folder.import.countDone" datatype="html">
+        <source>Added: <x id="INTERPOLATION" equiv-text="{{ count(&apos;done&apos;) }}"/></source>
+        <target state="translated">أُضيف: <x id="INTERPOLATION" equiv-text="{{ count(&apos;done&apos;) }}"/></target>
+      </trans-unit>
+      <trans-unit id="folder.import.countSkipped" datatype="html">
+        <source>Left out: <x id="INTERPOLATION" equiv-text="{{ count(&apos;skipped&apos;) }}"/></source>
+        <target state="translated">استُبعد: <x id="INTERPOLATION" equiv-text="{{ count(&apos;skipped&apos;) }}"/></target>
+      </trans-unit>
+      <trans-unit id="folder.import.countFailed" datatype="html">
+        <source>Failed: <x id="INTERPOLATION" equiv-text="{{ count(&apos;failed&apos;) }}"/></source>
+        <target state="translated">فشل: <x id="INTERPOLATION" equiv-text="{{ count(&apos;failed&apos;) }}"/></target>
+      </trans-unit>
+      <trans-unit id="folder.import.countCancelled" datatype="html">
+        <source>Cancelled: <x id="INTERPOLATION" equiv-text="{{ count(&apos;cancelled&apos;) }}"/></source>
+        <target state="translated">أُلغي: <x id="INTERPOLATION" equiv-text="{{ count(&apos;cancelled&apos;) }}"/></target>
+      </trans-unit>
+      <trans-unit id="folder.import.report" datatype="html">
+        <source>Report for every file (CSV)</source>
+        <target state="translated">تقرير عن كل ملف (CSV)</target>
+      </trans-unit>
+      <trans-unit id="folder.import.toPreview" datatype="html">
+        <source>Confirm the destination and preview</source>
+        <target state="translated">تأكيد الوجهة والمعاينة</target>
+      </trans-unit>
+      <trans-unit id="folder.upload.start" datatype="html">
+        <source>Upload here</source>
+        <target state="translated">رفع إلى هنا</target>
+      </trans-unit>
+      <trans-unit id="folder.import.back" datatype="html">
+        <source>Other destination</source>
+        <target state="translated">وجهة أخرى</target>
+      </trans-unit>
+      <trans-unit id="folder.import.commit" datatype="html">
+        <source>Import</source>
+        <target state="translated">استيراد</target>
+      </trans-unit>
+      <trans-unit id="folder.import.stop" datatype="html">
+        <source>Stop the import</source>
+        <target state="translated">إيقاف الاستيراد</target>
+      </trans-unit>
+      <trans-unit id="folder.import.background" datatype="html">
+        <source>Continue in the background</source>
+        <target state="translated">المتابعة في الخلفية</target>
+      </trans-unit>
+      <trans-unit id="folder.import.rollback" datatype="html">
+        <source>Take the import back</source>
+        <target state="translated">التراجع عن الاستيراد</target>
+      </trans-unit>
+      <trans-unit id="folder.import.next" datatype="html">
+        <source>Next archive</source>
+        <target state="translated">الملف التالي</target>
+      </trans-unit>
+      <trans-unit id="folder.close" datatype="html">
+        <source>Close</source>
+        <target state="translated">إغلاق</target>
+      </trans-unit>
+      <trans-unit id="folder.move.title" datatype="html">
+        <source>Move to a folder</source>
+        <target state="translated">نقل إلى مجلد</target>
+      </trans-unit>
+      <trans-unit id="folder.copy.title" datatype="html">
+        <source>Copy to a folder</source>
+        <target state="translated">نسخ إلى مجلد</target>
+      </trans-unit>
+      <trans-unit id="folder.selected" datatype="html">
+        <source>Selected: <x id="INTERPOLATION" equiv-text="{{ count }}"/></source>
+        <target state="translated">المحدد: <x id="INTERPOLATION" equiv-text="{{ count }}"/></target>
+      </trans-unit>
+      <trans-unit id="folder.from" datatype="html">
+        <source>From</source>
+        <target state="translated">من</target>
+      </trans-unit>
+      <trans-unit id="folder.to" datatype="html">
+        <source>To</source>
+        <target state="translated">إلى</target>
+      </trans-unit>
+      <trans-unit id="folder.error.alreadyThere" datatype="html">
+        <source>It is already there.</source>
+        <target state="translated">هو موجود هناك أصلاً.</target>
+      </trans-unit>
+      <trans-unit id="folder.move.here" datatype="html">
+        <source>Move here</source>
+        <target state="translated">نقل إلى هنا</target>
+      </trans-unit>
+      <trans-unit id="folder.copy.here" datatype="html">
+        <source>Copy here</source>
+        <target state="translated">نسخ إلى هنا</target>
+      </trans-unit>
+      <trans-unit id="folder.search" datatype="html">
+        <source>Search folders</source>
+        <target state="translated">ابحث في المجلدات</target>
+      </trans-unit>
+      <trans-unit id="folder.shortcuts" datatype="html">
+        <source>Pinned and recent folders</source>
+        <target state="translated">المجلدات المثبتة والأخيرة</target>
+      </trans-unit>
+      <trans-unit id="folder.search.results" datatype="html">
+        <source>Folders found</source>
+        <target state="translated">نتائج البحث عن المجلدات</target>
+      </trans-unit>
+      <trans-unit id="folder.search.none" datatype="html">
+        <source>No folder of this name.</source>
+        <target state="translated">لا يوجد مجلد بهذا الاسم.</target>
+      </trans-unit>
+      <trans-unit id="folder.path.example" datatype="html">
+        <source>Documents &gt; Contracts &gt; 2024</source>
+        <target state="translated">الوثائق &gt; العقود &gt; 2024</target>
+      </trans-unit>
+      <trans-unit id="folder.path.label" datatype="html">
+        <source>Path of the folder</source>
+        <target state="translated">مسار المجلد</target>
+      </trans-unit>
+      <trans-unit id="folder.path.go" datatype="html">
+        <source>Go there</source>
+        <target state="translated">انتقال</target>
+      </trans-unit>
+      <trans-unit id="folder.root" datatype="html">
+        <source>All folders</source>
+        <target state="translated">كل المجلدات</target>
+      </trans-unit>
+      <trans-unit id="folder.chooseOne" datatype="html">
+        <source>Choose a folder above.</source>
+        <target state="translated">اختر مجلداً من الأعلى.</target>
+      </trans-unit>
+      <trans-unit id="folder.path.type" datatype="html">
+        <source>Type a path</source>
+        <target state="translated">كتابة مسار</target>
+      </trans-unit>
+      <trans-unit id="folder.newHere" datatype="html">
+        <source>New folder here</source>
+        <target state="translated">مجلد جديد هنا</target>
+      </trans-unit>
+      <trans-unit id="folder.path.missing" datatype="html">
+        <source>Folders of this path that do not exist yet: <x id="INTERPOLATION" equiv-text="{{ missing.length }}"/></source>
+        <target state="translated">مجلدات في هذا المسار غير موجودة بعد: <x id="INTERPOLATION" equiv-text="{{ missing.length }}"/></target>
+      </trans-unit>
+      <trans-unit id="folder.path.create" datatype="html">
+        <source>Create them</source>
+        <target state="translated">إنشاؤها</target>
+      </trans-unit>
+      <trans-unit id="folder.newName" datatype="html">
+        <source>Name of the new folder</source>
+        <target state="translated">اسم المجلد الجديد</target>
+      </trans-unit>
+      <trans-unit id="folder.create" datatype="html">
+        <source>Create</source>
+        <target state="translated">إنشاء</target>
+      </trans-unit>
+      <trans-unit id="folder.path.notFound" datatype="html">
+        <source>There is no folder “<x id="PH" equiv-text="missing[0].name"/>” there. Choose its parent and create it with “New folder here”.</source>
+        <target state="translated">لا يوجد هناك مجلد باسم «<x id="PH" equiv-text="missing[0].name"/>». اختر المجلد الذي يحتويه ثم أنشئه من «مجلد جديد هنا».</target>
+      </trans-unit>
+      <trans-unit id="folder.documents" datatype="html">
+        <source>documents</source>
+        <target state="translated">مستندات</target>
+      </trans-unit>
+      <trans-unit id="folder.tree.more" datatype="html">
+        <source>Show more</source>
+        <target state="translated">عرض المزيد</target>
+      </trans-unit>
+      <trans-unit id="folder.create.title" datatype="html">
+        <source>New folder</source>
+        <target state="translated">مجلد جديد</target>
+      </trans-unit>
+      <trans-unit id="folder.upload.files" datatype="html">
+        <source>Upload files or a ZIP</source>
+        <target state="translated">رفع ملفات أو ZIP</target>
+      </trans-unit>
+      <trans-unit id="folder.upload.folder" datatype="html">
+        <source>Upload a folder</source>
+        <target state="translated">رفع مجلد كامل</target>
+      </trans-unit>
+      <trans-unit id="folder.pinned" datatype="html">
+        <source>Pinned</source>
+        <target state="translated">المثبتة</target>
+      </trans-unit>
+      <trans-unit id="folder.size.counting" datatype="html">
+        <source>Still being counted</source>
+        <target state="translated">ما زال الحساب جارياً</target>
+      </trans-unit>
+      <trans-unit id="folder.unpin" datatype="html">
+        <source>Unpin</source>
+        <target state="translated">إلغاء التثبيت</target>
+      </trans-unit>
+      <trans-unit id="folder.pin" datatype="html">
+        <source>Pin</source>
+        <target state="translated">تثبيت</target>
+      </trans-unit>
+      <trans-unit id="folder.inDocumentList" datatype="html">
+        <source>Open in the document list</source>
+        <target state="translated">فتح في قائمة المستندات</target>
+      </trans-unit>
+      <trans-unit id="folder.thisFolder" datatype="html">
+        <source>This folder</source>
+        <target state="translated">هذا المجلد</target>
+      </trans-unit>
+      <trans-unit id="folder.rename" datatype="html">
+        <source>Rename</source>
+        <target state="translated">إعادة تسمية</target>
+      </trans-unit>
+      <trans-unit id="folder.moveTo" datatype="html">
+        <source>Move to...</source>
+        <target state="translated">نقل إلى...</target>
+      </trans-unit>
+      <trans-unit id="folder.copyTo" datatype="html">
+        <source>Copy to...</source>
+        <target state="translated">نسخ إلى...</target>
+      </trans-unit>
+      <trans-unit id="folder.delete" datatype="html">
+        <source>Delete</source>
+        <target state="translated">حذف</target>
+      </trans-unit>
+      <trans-unit id="folder.rename.label" datatype="html">
+        <source>New name</source>
+        <target state="translated">الاسم الجديد</target>
+      </trans-unit>
+      <trans-unit id="folder.save" datatype="html">
+        <source>Save</source>
+        <target state="translated">حفظ</target>
+      </trans-unit>
+      <trans-unit id="folder.missing" datatype="html">
+        <source>This folder does not exist, or you may not see it.</source>
+        <target state="translated">هذا المجلد غير موجود، أو لا تملك صلاحية رؤيته.</target>
+      </trans-unit>
+      <trans-unit id="folder.searchByName" datatype="html">
+        <source>Search by name</source>
+        <target state="translated">ابحث بالاسم</target>
+      </trans-unit>
+      <trans-unit id="folder.searchHere" datatype="html">
+        <source>Only in this folder</source>
+        <target state="translated">في هذا المجلد فقط</target>
+      </trans-unit>
+      <trans-unit id="folder.includeSubfolders" datatype="html">
+        <source>Documents of subfolders too</source>
+        <target state="translated">مستندات المجلدات الفرعية أيضاً</target>
+      </trans-unit>
+      <trans-unit id="folder.type.label" datatype="html">
+        <source>File type</source>
+        <target state="translated">نوع الملف</target>
+      </trans-unit>
+      <trans-unit id="folder.sort.label" datatype="html">
+        <source>Sort by</source>
+        <target state="translated">الترتيب حسب</target>
+      </trans-unit>
+      <trans-unit id="folder.selection" datatype="html">
+        <source>Selection</source>
+        <target state="translated">التحديد</target>
+      </trans-unit>
+      <trans-unit id="folder.clearSelection" datatype="html">
+        <source>Clear the selection</source>
+        <target state="translated">إلغاء التحديد</target>
+      </trans-unit>
+      <trans-unit id="folder.selectAll" datatype="html">
+        <source>Select all</source>
+        <target state="translated">تحديد الكل</target>
+      </trans-unit>
+      <trans-unit id="folder.actions" datatype="html">
+        <source>Actions</source>
+        <target state="translated">إجراءات</target>
+      </trans-unit>
+      <trans-unit id="folder.download" datatype="html">
+        <source>Download</source>
+        <target state="translated">تنزيل</target>
+      </trans-unit>
+      <trans-unit id="folder.search.nothing" datatype="html">
+        <source>Nothing of this name was found.</source>
+        <target state="translated">لم يُعثر على شيء بهذا الاسم.</target>
+      </trans-unit>
+      <trans-unit id="folder.empty" datatype="html">
+        <source>This folder is empty. Upload files, or drag documents here.</source>
+        <target state="translated">هذا المجلد فارغ. ارفع ملفات أو اسحب مستندات إليه.</target>
+      </trans-unit>
+      <trans-unit id="folder.noneYet" datatype="html">
+        <source>There are no folders yet. Create one, or upload a ZIP archive or a folder.</source>
+        <target state="translated">لا توجد مجلدات بعد. أنشئ مجلداً، أو ارفع ملف ZIP أو مجلداً كاملاً.</target>
+      </trans-unit>
+      <trans-unit id="folder.sort.name" datatype="html">
+        <source>Name</source>
+        <target state="translated">الاسم</target>
+      </trans-unit>
+      <trans-unit id="folder.sort.date" datatype="html">
+        <source>Date</source>
+        <target state="translated">التاريخ</target>
+      </trans-unit>
+      <trans-unit id="folder.sort.size" datatype="html">
+        <source>Size</source>
+        <target state="translated">الحجم</target>
+      </trans-unit>
+      <trans-unit id="folder.sort.type" datatype="html">
+        <source>Type</source>
+        <target state="translated">النوع</target>
+      </trans-unit>
+      <trans-unit id="folder.type.all" datatype="html">
+        <source>All types</source>
+        <target state="translated">كل الأنواع</target>
+      </trans-unit>
+      <trans-unit id="folder.type.images" datatype="html">
+        <source>Pictures</source>
+        <target state="translated">صور</target>
+      </trans-unit>
+      <trans-unit id="folder.type.office" datatype="html">
+        <source>Office files</source>
+        <target state="translated">ملفات أوفيس</target>
+      </trans-unit>
+      <trans-unit id="folder.type.email" datatype="html">
+        <source>E-mails</source>
+        <target state="translated">رسائل بريد</target>
+      </trans-unit>
+      <trans-unit id="folder.type.text" datatype="html">
+        <source>Text files</source>
+        <target state="translated">ملفات نصية</target>
+      </trans-unit>
+      <trans-unit id="folder.type.other" datatype="html">
+        <source>Others</source>
+        <target state="translated">أخرى</target>
+      </trans-unit>
+      <trans-unit id="folder.documents.failed" datatype="html">
+        <source>The documents could not be loaded.</source>
+        <target state="translated">تعذّر تحميل المستندات.</target>
+      </trans-unit>
+      <trans-unit id="folder.none" datatype="html">
+        <source>Not in a folder</source>
+        <target state="translated">خارج أي مجلد</target>
+      </trans-unit>
+      <trans-unit id="folder.create.inside" datatype="html">
+        <source>In “<x id="PH" equiv-text="this.current.name"/>”</source>
+        <target state="translated">داخل «<x id="PH" equiv-text="this.current.name"/>»</target>
+      </trans-unit>
+      <trans-unit id="folder.create.top" datatype="html">
+        <source>At the top level</source>
+        <target state="translated">في المستوى الأعلى</target>
+      </trans-unit>
+      <trans-unit id="folder.delete.documents" datatype="html">
+        <source>Documents: <x id="PH" equiv-text="inside + documents.length"/></source>
+        <target state="translated">المستندات: <x id="PH" equiv-text="inside + documents.length"/></target>
+      </trans-unit>
+      <trans-unit id="folder.delete.subfolders" datatype="html">
+        <source>Subfolders: <x id="PH" equiv-text="subfolders"/></source>
+        <target state="translated">المجلدات الفرعية: <x id="PH" equiv-text="subfolders"/></target>
+      </trans-unit>
+      <trans-unit id="folder.delete.one" datatype="html">
+        <source>Delete “<x id="PH" equiv-text="this.nameOf(keys[0])"/>”?</source>
+        <target state="translated">حذف «<x id="PH" equiv-text="this.nameOf(keys[0])"/>»؟</target>
+      </trans-unit>
+      <trans-unit id="folder.delete.many" datatype="html">
+        <source>Delete <x id="PH" equiv-text="keys.length"/> items?</source>
+        <target state="translated">حذف <x id="PH" equiv-text="keys.length"/> عناصر؟</target>
+      </trans-unit>
+      <trans-unit id="folder.delete.message" datatype="html">
+        <source><x id="PH" equiv-text="contents"/>. Everything goes to the trash and can be restored from there.</source>
+        <target state="translated"><x id="PH" equiv-text="contents"/>. ينتقل كل شيء إلى سلة المهملات ويمكن استعادته منها.</target>
+      </trans-unit>
+      <trans-unit id="folder.delete.confirm" datatype="html">
+        <source>Move to the trash</source>
+        <target state="translated">نقل إلى السلة</target>
+      </trans-unit>
+      <trans-unit id="folder.deleted" datatype="html">
+        <source>Moved to the trash.</source>
+        <target state="translated">نُقل إلى سلة المهملات.</target>
+      </trans-unit>
+      <trans-unit id="folder.openTrash" datatype="html">
+        <source>Open the trash</source>
+        <target state="translated">فتح السلة</target>
+      </trans-unit>
+      <trans-unit id="folder.delete.refused" datatype="html">
+        <source>Nothing was deleted from this folder: you may not delete <x id="PH" equiv-text="refused"/> of the documents in it.</source>
+        <target state="translated">لم يُحذف شيء من هذا المجلد: فيه <x id="PH" equiv-text="refused"/> مستند لا تملك صلاحية حذفه.</target>
+      </trans-unit>
+      <trans-unit id="folder.result.moved" datatype="html">
+        <source>Moved: <x id="PH" equiv-text="result.moved"/></source>
+        <target state="translated">نُقل: <x id="PH" equiv-text="result.moved"/></target>
+      </trans-unit>
+      <trans-unit id="folder.result.renamed" datatype="html">
+        <source>Renamed: <x id="PH" equiv-text="result.renamed"/></source>
+        <target state="translated">أُعيدت تسميته: <x id="PH" equiv-text="result.renamed"/></target>
+      </trans-unit>
+      <trans-unit id="folder.result.merged" datatype="html">
+        <source>Merged folders: <x id="PH" equiv-text="result.merged"/></source>
+        <target state="translated">مجلدات مدمجة: <x id="PH" equiv-text="result.merged"/></target>
+      </trans-unit>
+      <trans-unit id="folder.result.overwritten" datatype="html">
+        <source>Replaced: <x id="PH" equiv-text="result.overwritten"/></source>
+        <target state="translated">استُبدل: <x id="PH" equiv-text="result.overwritten"/></target>
+      </trans-unit>
+      <trans-unit id="folder.result.skipped" datatype="html">
+        <source>Skipped: <x id="PH" equiv-text="result.skipped_count"/></source>
+        <target state="translated">تُخطّي: <x id="PH" equiv-text="result.skipped_count"/></target>
+      </trans-unit>
+      <trans-unit id="folder.result.failed" datatype="html">
+        <source>Not moved: <x id="PH" equiv-text="result.failed_count"/></source>
+        <target state="translated">لم يُنقل: <x id="PH" equiv-text="result.failed_count"/></target>
+      </trans-unit>
+      <trans-unit id="folder.undo" datatype="html">
+        <source>Undo</source>
+        <target state="translated">تراجع</target>
+      </trans-unit>
+      <trans-unit id="folder.undone.partly" datatype="html">
+        <source>Put back: <x id="PH" equiv-text="result.restored"/>. Changed in the meantime and left as they are: <x id="PH_1" equiv-text="result.failed.length"/></source>
+        <target state="translated">أُعيد إلى مكانه: <x id="PH" equiv-text="result.restored"/>. وتُرك ما تغيّر في هذه الأثناء كما هو: <x id="PH_1" equiv-text="result.failed.length"/></target>
+      </trans-unit>
+      <trans-unit id="folder.undone" datatype="html">
+        <source>Put back.</source>
+        <target state="translated">أُعيد كل شيء إلى مكانه.</target>
+      </trans-unit>
+      <trans-unit id="folder.copy.started" datatype="html">
+        <source>Copying. You can go on working meanwhile.</source>
+        <target state="translated">جارٍ النسخ. يمكنك متابعة عملك في هذه الأثناء.</target>
+      </trans-unit>
+      <trans-unit id="folder.copy.partly" datatype="html">
+        <source>Not copied: <x id="PH" equiv-text="failed"/> of <x id="PH_1" equiv-text="operation.summary.total"/></source>
+        <target state="translated">لم يُنسخ: <x id="PH" equiv-text="failed"/> من <x id="PH_1" equiv-text="operation.summary.total"/></target>
+      </trans-unit>
+      <trans-unit id="folder.copy.done" datatype="html">
+        <source>Copied. Documents: <x id="PH" equiv-text="operation.summary.total"/></source>
+        <target state="translated">تم النسخ. المستندات: <x id="PH" equiv-text="operation.summary.total"/></target>
+      </trans-unit>
+      <trans-unit id="folder.error.notFound" datatype="html">
+        <source>The folder does not exist any more.</source>
+        <target state="translated">لم يعد المجلد موجوداً.</target>
+      </trans-unit>
+      <trans-unit id="folder.error.documentNotFound" datatype="html">
+        <source>The document does not exist any more.</source>
+        <target state="translated">لم يعد المستند موجوداً.</target>
+      </trans-unit>
+      <trans-unit id="folder.error.destinationNotFound" datatype="html">
+        <source>The destination folder does not exist any more. Choose another one.</source>
+        <target state="translated">لم يعد مجلد الوجهة موجوداً. اختر وجهة أخرى.</target>
+      </trans-unit>
+      <trans-unit id="folder.error.destinationRequired" datatype="html">
+        <source>Choose where the files go first.</source>
+        <target state="translated">اختر أولاً أين تذهب الملفات.</target>
+      </trans-unit>
+      <trans-unit id="folder.error.segmentsMissing" datatype="html">
+        <source>Some folders of the path do not exist. Confirm that they be created.</source>
+        <target state="translated">بعض مجلدات المسار غير موجودة. أكّد إنشاءها أولاً.</target>
+      </trans-unit>
+      <trans-unit id="folder.error.permission" datatype="html">
+        <source>You do not have permission to do this.</source>
+        <target state="translated">لا تملك صلاحية القيام بهذا.</target>
+      </trans-unit>
+      <trans-unit id="folder.error.intoItself" datatype="html">
+        <source>A folder cannot be moved into itself.</source>
+        <target state="translated">لا يمكن نقل المجلد إلى داخل نفسه.</target>
+      </trans-unit>
+      <trans-unit id="folder.error.tooDeep" datatype="html">
+        <source>Folders cannot be nested that deeply.</source>
+        <target state="translated">تجاوزت المجلدات المتداخلة أقصى عمق مسموح.</target>
+      </trans-unit>
+      <trans-unit id="folder.error.nameConflict" datatype="html">
+        <source>Something of this name already exists there.</source>
+        <target state="translated">يوجد هناك عنصر بهذا الاسم.</target>
+      </trans-unit>
+      <trans-unit id="folder.error.nothingSelected" datatype="html">
+        <source>Nothing was selected.</source>
+        <target state="translated">لم يُحدَّد شيء.</target>
+      </trans-unit>
+      <trans-unit id="folder.error.notUndoable" datatype="html">
+        <source>This can no longer be undone.</source>
+        <target state="translated">لم يعد التراجع عن هذا ممكناً.</target>
+      </trans-unit>
+      <trans-unit id="folder.error.changedSince" datatype="html">
+        <source>It was changed in the meantime.</source>
+        <target state="translated">تغيّر في هذه الأثناء.</target>
+      </trans-unit>
+      <trans-unit id="folder.error.copyFailed" datatype="html">
+        <source>The copy could not be made.</source>
+        <target state="translated">تعذّر إنشاء النسخة.</target>
+      </trans-unit>
+      <trans-unit id="folder.error.purgeFailed" datatype="html">
+        <source>Not everything could be deleted.</source>
+        <target state="translated">تعذّر حذف كل شيء.</target>
+      </trans-unit>
+      <trans-unit id="folder.error.wrongState" datatype="html">
+        <source>This is not possible at this stage.</source>
+        <target state="translated">هذا غير ممكن في هذه المرحلة.</target>
+      </trans-unit>
+      <trans-unit id="folder.error.nothingToDo" datatype="html">
+        <source>There is no file to import.</source>
+        <target state="translated">لا يوجد ملف لاستيراده.</target>
+      </trans-unit>
+      <trans-unit id="folder.error.tooManyFiles" datatype="html">
+        <source>There are too many files for one import. Split them up.</source>
+        <target state="translated">عدد الملفات أكبر من المسموح في عملية واحدة. قسّمها.</target>
+      </trans-unit>
+      <trans-unit id="folder.error.tooLarge" datatype="html">
+        <source>The files are too large in total for one import. Split them up.</source>
+        <target state="translated">الحجم الكلي للملفات أكبر من المسموح في عملية واحدة. قسّمها.</target>
+      </trans-unit>
+      <trans-unit id="folder.error.importFailed" datatype="html">
+        <source>The import failed. Nothing was stored.</source>
+        <target state="translated">فشل الاستيراد، ولم يُخزَّن شيء.</target>
+      </trans-unit>
+      <trans-unit id="folder.error.uploadNotFound" datatype="html">
+        <source>The upload does not exist any more. Start it again.</source>
+        <target state="translated">لم تعد عملية الرفع موجودة. ابدأها من جديد.</target>
+      </trans-unit>
+      <trans-unit id="folder.error.uploadIncomplete" datatype="html">
+        <source>The file has not been uploaded completely.</source>
+        <target state="translated">لم يكتمل رفع الملف.</target>
+      </trans-unit>
+      <trans-unit id="folder.error.uploadInterrupted" datatype="html">
+        <source>The upload was interrupted before this file was sent.</source>
+        <target state="translated">انقطع الرفع قبل إرسال هذا الملف.</target>
+      </trans-unit>
+      <trans-unit id="folder.error.notAnArchive" datatype="html">
+        <source>This is a document, not an archive. Upload it like any other file.</source>
+        <target state="translated">هذا مستند وليس ملفاً مضغوطاً. ارفعه كأي ملف آخر.</target>
+      </trans-unit>
+      <trans-unit id="folder.error.archiveDamaged" datatype="html">
+        <source>The archive is damaged and cannot be opened.</source>
+        <target state="translated">الملف المضغوط تالف ولا يمكن فتحه.</target>
+      </trans-unit>
+      <trans-unit id="folder.error.archiveEmpty" datatype="html">
+        <source>The archive is empty.</source>
+        <target state="translated">الملف المضغوط فارغ.</target>
+      </trans-unit>
+      <trans-unit id="folder.error.archiveSuspicious" datatype="html">
+        <source>The archive was refused: it unpacks to far more than it weighs.</source>
+        <target state="translated">رُفض الملف المضغوط: حجمه بعد الفك أكبر بكثير من المعقول.</target>
+      </trans-unit>
+      <trans-unit id="folder.error.archiveNoSpace" datatype="html">
+        <source>There is not enough free space on the server to unpack it.</source>
+        <target state="translated">لا توجد على الخادم مساحة كافية لفك الملف المضغوط.</target>
+      </trans-unit>
+      <trans-unit id="folder.error.interrupted" datatype="html">
+        <source>It was interrupted on the server.</source>
+        <target state="translated">انقطعت العملية على الخادم.</target>
+      </trans-unit>
+      <trans-unit id="folder.error.expired" datatype="html">
+        <source>It was not confirmed in time.</source>
+        <target state="translated">لم يُؤكَّد في الوقت المحدد.</target>
+      </trans-unit>
+      <trans-unit id="folder.error.nameEmpty" datatype="html">
+        <source>Enter a name.</source>
+        <target state="translated">أدخل اسماً.</target>
+      </trans-unit>
+      <trans-unit id="folder.error.nameCharacters" datatype="html">
+        <source>A name cannot contain any of / \ : * ? &quot; &lt; &gt; |</source>
+        <target state="translated">لا يمكن أن يحتوي الاسم على أي من / \ : * ? " &lt; &gt; |</target>
+      </trans-unit>
+      <trans-unit id="folder.error.nameReserved" datatype="html">
+        <source>This name is not allowed.</source>
+        <target state="translated">هذا الاسم غير مسموح.</target>
+      </trans-unit>
+      <trans-unit id="folder.error.nameTooLong" datatype="html">
+        <source>The name is too long.</source>
+        <target state="translated">الاسم أطول من المسموح.</target>
+      </trans-unit>
+      <trans-unit id="folder.issue.unsafePath" datatype="html">
+        <source>Unsafe path</source>
+        <target state="translated">مسار غير آمن</target>
+      </trans-unit>
+      <trans-unit id="folder.issue.symlink" datatype="html">
+        <source>Link to another file</source>
+        <target state="translated">رابط إلى ملف آخر</target>
+      </trans-unit>
+      <trans-unit id="folder.issue.encrypted" datatype="html">
+        <source>Protected by a password</source>
+        <target state="translated">محمي بكلمة مرور</target>
+      </trans-unit>
+      <trans-unit id="folder.issue.emptyFile" datatype="html">
+        <source>Empty file</source>
+        <target state="translated">ملف فارغ</target>
+      </trans-unit>
+      <trans-unit id="folder.issue.fileTooLarge" datatype="html">
+        <source>File too large</source>
+        <target state="translated">ملف أكبر من المسموح</target>
+      </trans-unit>
+      <trans-unit id="folder.issue.unreadable" datatype="html">
+        <source>Damaged</source>
+        <target state="translated">تالف</target>
+      </trans-unit>
+      <trans-unit id="folder.issue.junk" datatype="html">
+        <source>System file</source>
+        <target state="translated">ملف نظام</target>
+      </trans-unit>
+      <trans-unit id="folder.issue.duplicate" datatype="html">
+        <source>Already in the archive</source>
+        <target state="translated">موجود أصلاً في الأرشيف</target>
+      </trans-unit>
+      <trans-unit id="folder.issue.duplicateContent" datatype="html">
+        <source>Same content as a document in the archive</source>
+        <target state="translated">محتواه مطابق لمستند في الأرشيف</target>
+      </trans-unit>
+      <trans-unit id="folder.issue.duplicateInside" datatype="html">
+        <source>Same content as another file here</source>
+        <target state="translated">محتواه مطابق لملف آخر هنا</target>
+      </trans-unit>
+      <trans-unit id="folder.issue.skippedByUser" datatype="html">
+        <source>Left out by you</source>
+        <target state="translated">استبعدته أنت</target>
+      </trans-unit>
+      <trans-unit id="folder.issue.invalidName" datatype="html">
+        <source>Name adjusted</source>
+        <target state="translated">عُدّل الاسم</target>
+      </trans-unit>
+      <trans-unit id="folder.issue.nestedArchive" datatype="html">
+        <source>Archive, will be unpacked too</source>
+        <target state="translated">ملف مضغوط، سيُفكّ أيضاً</target>
+      </trans-unit>
+      <trans-unit id="folder.issue.unsupportedType" datatype="html">
+        <source>Stored without text</source>
+        <target state="translated">يُخزَّن بدون استخراج نصه</target>
+      </trans-unit>
+      <trans-unit id="folder.issue.emptyFolder" datatype="html">
+        <source>Empty folders</source>
+        <target state="translated">مجلدات فارغة</target>
+      </trans-unit>
+      <trans-unit id="folder.issue.caseMerged" datatype="html">
+        <source>Folders whose names differ by case only, merged</source>
+        <target state="translated">مجلدات دُمجت لأن أسماءها لا تختلف إلا بحالة الأحرف</target>
+      </trans-unit>
+      <trans-unit id="folder.conflict.rename" datatype="html">
+        <source>Rename with a number</source>
+        <target state="translated">إعادة التسمية برقم</target>
+      </trans-unit>
+      <trans-unit id="folder.conflict.keepBoth" datatype="html">
+        <source>Keep both</source>
+        <target state="translated">الاحتفاظ بالاثنين</target>
+      </trans-unit>
+      <trans-unit id="folder.conflict.overwrite" datatype="html">
+        <source>Overwrite</source>
+        <target state="translated">استبدال</target>
+      </trans-unit>
+      <trans-unit id="folder.conflict.skip" datatype="html">
+        <source>Skip</source>
+        <target state="translated">تخطٍّ</target>
+      </trans-unit>
+      <trans-unit id="folder.import.analyzing" datatype="html">
+        <source>Looking into the archive...</source>
+        <target state="translated">جارٍ فحص الملف المضغوط...</target>
+      </trans-unit>
+      <trans-unit id="folder.import.ready" datatype="html">
+        <source>Waiting for your confirmation</source>
+        <target state="translated">بانتظار تأكيدك</target>
+      </trans-unit>
+      <trans-unit id="folder.import.importing" datatype="html">
+        <source>Unpacking...</source>
+        <target state="translated">جارٍ فك الضغط...</target>
+      </trans-unit>
+      <trans-unit id="folder.import.processing" datatype="html">
+        <source>Processing the files...</source>
+        <target state="translated">جارٍ معالجة الملفات...</target>
+      </trans-unit>
+      <trans-unit id="folder.import.cancelling" datatype="html">
+        <source>Being cancelled...</source>
+        <target state="translated">جارٍ الإلغاء...</target>
+      </trans-unit>
+      <trans-unit id="folder.import.done" datatype="html">
+        <source>Finished</source>
+        <target state="translated">اكتمل</target>
+      </trans-unit>
+      <trans-unit id="folder.import.failed" datatype="html">
+        <source>Failed</source>
+        <target state="translated">فشل</target>
+      </trans-unit>
+      <trans-unit id="folder.import.cancelled" datatype="html">
+        <source>Cancelled</source>
+        <target state="translated">أُلغي</target>
+      </trans-unit>
+      <trans-unit id="folder.import.rolledBack" datatype="html">
+        <source>Taken back</source>
+        <target state="translated">تم التراجع عنه</target>
+      </trans-unit>
+      <trans-unit id="folder.error.other" datatype="html">
+        <source>This could not be done.</source>
+        <target state="translated">تعذّر تنفيذ ذلك.</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

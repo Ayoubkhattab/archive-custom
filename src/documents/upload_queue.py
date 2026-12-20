@@ -30,6 +30,7 @@ from django.core.cache import cache
 from django.utils import timezone
 
 from documents import batches
+from documents import folder_import
 from documents.data_models import ConsumableDocument
 from documents.data_models import DocumentMetadataOverrides
 from documents.data_models import DocumentSource
@@ -215,6 +216,7 @@ def cancel(tasks: Iterable[PaperlessTask]) -> int:
     """
     count = 0
     touched_batches: dict[str, batches.Batch] = {}
+    touched_imports: set[int] = set()
     with ProgressManager() as status_mgr:
         for task in tasks:
             if task.status in FINISHED:
@@ -231,6 +233,15 @@ def cancel(tasks: Iterable[PaperlessTask]) -> int:
                 continue
             if task.arguments:
                 remove_file(Path(task.arguments["file"]))
+                overrides = task.arguments.get("overrides") or {}
+                if item_id := overrides.get("import_item_id"):
+                    folder_import.finish_item(
+                        item_id,
+                        failed=True,
+                        reason=CANCELLED,
+                        update_import=False,
+                    )
+                    touched_imports.add(item_id)
             filename = display_name(task)
             if batch := _batch_of(task):
                 # One message for the whole batch below, not one per file.
@@ -260,6 +271,7 @@ def cancel(tasks: Iterable[PaperlessTask]) -> int:
                 batch,
                 batches.progress(batch.id, batch.total, batch.skipped),
             )
+    folder_import.update_imports_of(touched_imports)
     return count
 
 

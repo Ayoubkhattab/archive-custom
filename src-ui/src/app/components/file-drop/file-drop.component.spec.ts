@@ -10,6 +10,7 @@ import {
 } from '@angular/core/testing'
 import { By } from '@angular/platform-browser'
 import { Router } from '@angular/router'
+import { FolderUploadService } from 'src/app/services/folder-upload.service'
 import { PermissionsService } from 'src/app/services/permissions.service'
 import { SettingsService } from 'src/app/services/settings.service'
 import { ToastService } from 'src/app/services/toast.service'
@@ -161,14 +162,15 @@ describe('FileDropComponent', () => {
     discardPeriodicTasks()
   }))
 
-  it('should upload a dropped folder with its structure', fakeAsync(() => {
+  it('should ask where a dropped folder goes, with its structure', fakeAsync(() => {
     jest.spyOn(permissionsService, 'currentUserCan').mockReturnValue(true)
     jest
       .spyOn(TestBed.inject(Router), 'url', 'get')
       .mockReturnValue('/folders/7')
     const folderSpy = jest
-      .spyOn(uploadDocumentsService, 'uploadFolder')
-      .mockReturnValue()
+      .spyOn(TestBed.inject(FolderUploadService), 'open')
+      .mockResolvedValue()
+    const uploadSpy = jest.spyOn(uploadDocumentsService, 'uploadFile')
     const fileEntry = (file: File) => ({
       isFile: true,
       isDirectory: false,
@@ -199,14 +201,22 @@ describe('FileDropComponent', () => {
     }
     component.onDrop(dragEvent as DragEvent)
     tick(3000)
+    // The open folder is only proposed; nothing is sent yet.
     expect(folderSpy).toHaveBeenCalledWith(
-      'Project',
+      [],
       [
-        { file: a, path: 'Project' },
-        { file: b, path: 'Project/plans' },
+        {
+          kind: 'folder',
+          name: 'Project',
+          files: [
+            { file: a, path: 'Project' },
+            { file: b, path: 'Project/plans' },
+          ],
+        },
       ],
-      { folder: 7 }
+      7
     )
+    expect(uploadSpy).not.toHaveBeenCalled()
     discardPeriodicTasks()
   }))
 

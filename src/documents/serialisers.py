@@ -51,11 +51,15 @@ if settings.AUDIT_LOG_ENABLED:
 from documents import bulk_edit
 from documents.data_models import DocumentSource
 from documents.filters import CustomFieldQueryParser
+from documents.folder_names import InvalidNameError
+from documents.folder_names import clean_name
+from documents.folder_names import name_key
 from documents.folders import can_change_folder
 from documents.folders import depth_of
-from documents.folders import descendant_ids
 from documents.folders import height_of
+from documents.folders import siblings_by_key
 from documents.folders import visible_folder_ids
+from documents.folders import visible_folders
 from documents.models import Correspondent
 from documents.models import CustomField
 from documents.models import CustomFieldInstance
@@ -791,7 +795,7 @@ class FolderField(serializers.PrimaryKeyRelatedField):
         user = _request_user(self.context)
         if user is None or is_system_admin(user):
             return Folder.objects.all()
-        return Folder.objects.filter(pk__in=visible_folder_ids(user))
+        return visible_folders(user)
 
 
 class FolderSerializer(serializers.ModelSerializer):
@@ -822,21 +826,17 @@ class FolderSerializer(serializers.ModelSerializer):
         return bool(user and can_change_folder(user, folder))
 
     def validate_name(self, name: str) -> str:
-        name = " ".join(name.split())
-        if not name:
-            raise serializers.ValidationError(_("The name cannot be empty."))
-        if "/" in name or "\\" in name:
-            raise serializers.ValidationError(
-                _("A folder name cannot contain / or \\."),
-            )
-        return name
+        try:
+            return clean_name(name)
+        except InvalidNameError as e:
+            raise serializers.ValidationError(e.message, code=e.code) from e
 
     def validate(self, attrs):
         parent = attrs.get("parent", self.instance.parent if self.instance else None)
         name = attrs.get("name", self.instance.name if self.instance else None)
 
         if self.instance is not None and parent is not None:
-            if parent.pk in descendant_ids([self.instance.pk]):
+            if parent.path.startswith(self.instance.path):
                 raise serializers.ValidationError(
                     {"parent": _("A folder cannot be moved into itself.")},
                 )
@@ -847,13 +847,10 @@ class FolderSerializer(serializers.ModelSerializer):
                 {"parent": _("Maximum nesting depth exceeded.")},
             )
 
-        siblings = Folder.objects.filter(parent=parent, name__iexact=name)
-        if self.instance is not None:
-            siblings = siblings.exclude(pk=self.instance.pk)
         user = _request_user(self.context)
-        if user is not None and not is_system_admin(user):
-            siblings = siblings.filter(pk__in=visible_folder_ids(user))
-        if siblings.exists():
+        owner_id = self.instance.owner_id if self.instance else user.pk
+        other = siblings_by_key(user, parent, (owner_id,)).get(name_key(name))
+        if other is not None and other != self.instance:
             raise serializers.ValidationError(
                 {"name": _("A folder of this name already exists here.")},
             )
@@ -1452,6 +1449,7 @@ class DocumentSerializer(
             "remove_inbox_tags",
             "page_count",
             "mime_type",
+            "size",
             # Official correspondence routing
             "sender",
             "recipient",
@@ -2115,6 +2113,14 @@ class PostDocumentSerializer(serializers.Serializer):
         required=False,
         min_value=1,
         max_value=1_000_000,
+    )
+
+    # A file of an uploaded folder, see documents/folder_import.py. The import
+    # decides about the folder and the name; the other fields are ignored.
+    import_item = serializers.IntegerField(
+        label="Import item",
+        write_only=True,
+        required=False,
     )
 
     archive_serial_number = serializers.IntegerField(

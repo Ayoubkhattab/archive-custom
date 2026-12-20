@@ -73,6 +73,8 @@ Migrating from Paperless-ng is easy, just drop in the new docker image! See the 
 
 The documentation for Paperless-ngx is available at [https://docs.paperless-ngx.com](https://docs.paperless-ngx.com/).
 
+What this version adds to it is described in this repository: [folders, importing ZIP archives with a preview, and their API](docs/folders.md), with the [settings](docs/configuration.md#folders) and notes on [upgrading](docs/folders.md#upgrading).
+
 # Contributing
 
 If you feel like contributing to the project, please do! Bug fixes, enhancements, visual fixes etc. are always welcome. If you want to implement something big: Please start a discussion about that! The [documentation](https://docs.paperless-ngx.com/development/) has some basic information on how to get started.

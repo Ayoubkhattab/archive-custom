@@ -1,0 +1,40 @@
+.preview-tree {
+  max-height: 14rem;
+  overflow: auto;
+  padding: 0.5rem;
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding-block: 0.1rem;
+    white-space: nowrap;
+  }
+}
+
+.issue-table {
+  max-height: 20rem;
+  overflow: auto;
+
+  thead th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background-color: var(--bs-body-bg);
+  }
+
+  .form-select,
+  .form-control {
+    min-width: 9rem;
+  }
+}
+
+.file-name {
+  max-width: 18rem;
+  overflow-wrap: anywhere;
+}
+
+// Not Bootstrap's me-auto, which is not mirrored reliably under rtl.
+.push-start {
+  margin-inline-end: auto;
+}

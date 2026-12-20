@@ -270,6 +270,40 @@ describe('UploadDocumentsService', () => {
     })
   })
 
+  it('sends the files of a confirmed folder import', () => {
+    const files = ['a', 'b', 'c'].map((name) => ({
+      file: new File([name], `${name}.txt`),
+      path: 'Project',
+    }))
+    uploadDocumentsService.uploadImportedFolder(
+      {
+        id: 4,
+        source_name: 'Project',
+        // "b" was left out in the preview.
+        uploads: [
+          { position: 0, import_item: 10 },
+          { position: 2, import_item: 12 },
+        ],
+      } as any,
+      files
+    )
+    const requests = httpTestingController.match(
+      `${environment.apiBaseUrl}documents/post_document/`
+    )
+    const sent = requests.map(({ request }) => {
+      const body = request.body as FormData
+      return [(body.get('document') as File).name, body.get('import_item')]
+    })
+    expect(sent).toEqual([
+      ['a.txt', '10'],
+      ['c.txt', '12'],
+    ])
+    const [status] = websocketStatusService.getConsumerStatus()
+    expect(status.taskId).toEqual('import-4')
+    expect(status.batch.total).toEqual(2)
+    requests.forEach((request) => request.flush('task'))
+  })
+
   describe('managing uploads', () => {
     const url = `${environment.apiBaseUrl}documents/post_document/`
     const post = () => httpTestingController.match(url)
@@ -429,6 +463,43 @@ describe('UploadDocumentsService', () => {
       expect(complete.request.body).toEqual({ from_webui: true, folder: 5 })
       complete.flush('task-2')
       await settle()
+    })
+
+    it('only sends an archive, however small, without processing it', async () => {
+      uploadDocumentsService.chunkedThreshold = 1000
+      const upload = uploadDocumentsService.uploadArchive(bigFile())
+      httpTestingController.expectOne(sessionsUrl).flush(session([0, 1]))
+      await settle()
+      expect(upload.status.getUploadFraction()).toBeCloseTo(0.8)
+      httpTestingController.expectOne(chunkUrl(2)).flush({ index: 2 })
+      await expect(upload.session).resolves.toEqual(sessionId)
+      httpTestingController.expectNone(completeUrl)
+      // The dialog shows it, not the upload list.
+      expect(websocketStatusService.getConsumerStatus()).toEqual([])
+    })
+
+    it('tells why an archive could not be sent, and can be cancelled', async () => {
+      const refused = uploadDocumentsService.uploadArchive(bigFile())
+      httpTestingController
+        .expectOne(sessionsUrl)
+        .flush(
+          { document: ['No space'] },
+          { status: 507, statusText: 'Insufficient Storage' }
+        )
+      await expect(refused.session).rejects.toThrow('No space')
+
+      const cancelled = uploadDocumentsService.uploadArchive(bigFile())
+      httpTestingController.expectOne(sessionsUrl).flush(session([0, 1]))
+      await settle()
+      const chunk = httpTestingController.expectOne(chunkUrl(2))
+      cancelled.cancel()
+      await expect(cancelled.session).rejects.toThrow()
+      expect(chunk.cancelled).toBe(true)
+      const removal = httpTestingController.expectOne(
+        `${sessionsUrl}${sessionId}/`
+      )
+      expect(removal.request.method).toEqual('DELETE')
+      removal.flush(null)
     })
 
     it('resumes by sending only the chunks the server is missing', async () => {

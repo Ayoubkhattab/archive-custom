@@ -1,0 +1,60 @@
+<ul class="tree" role="tree" [attr.aria-label]="label" [attr.aria-busy]="loading">
+  @for (line of lines; track line.key; let i = $index) {
+    <li #line class="tree-line" role="treeitem"
+      [class.active]="isSelected(lines[i])"
+      [class.disabled]="isDisabled(lines[i].node) && lines[i].kind === 'folder'"
+      [class.drop-target]="isDropTarget(lines[i])"
+      [style.padding-inline-start.rem]="0.25 + (lines[i].level - 1) * 0.9"
+      [attr.tabindex]="lines[i].key === focusKey ? 0 : -1"
+      [attr.aria-level]="lines[i].level"
+      [attr.aria-posinset]="lines[i].position"
+      [attr.aria-setsize]="lines[i].siblings"
+      [attr.aria-selected]="isSelected(lines[i])"
+      [attr.aria-disabled]="isDisabled(lines[i].node) && lines[i].kind === 'folder' ? true : null"
+      [attr.aria-expanded]="expandedState(lines[i])"
+      (click)="pick(lines[i])"
+      (focus)="focusKey = lines[i].key"
+      (keydown)="onKeydown($event, i)"
+      (dragover)="onDragOver($event, lines[i])"
+      (dragleave)="onDragLeave()"
+      (drop)="onDrop($event, lines[i])">
+      @let item = lines[i];
+      @switch (item.kind) {
+        @case ('root') {
+          <span class="tree-toggle"></span>
+          <i-bs width="1em" height="1em" name="house" aria-hidden="true"></i-bs>
+          <span class="tree-name">{{ rootLabel }}</span>
+        }
+        @case ('folder') {
+          <span class="tree-toggle" aria-hidden="true" (click)="toggle(item.node, $event)">
+            @if (item.node.loading) {
+              <span class="spinner-border spinner-border-sm"></span>
+            } @else if (item.node.row.child_count) {
+              <i-bs width="0.8em" height="0.8em" class="tree-chevron" [class.open]="isOpen(item.node)" name="chevron-right"></i-bs>
+            }
+          </span>
+          <i-bs width="1em" height="1em" class="text-warning" aria-hidden="true"
+            [name]="isSelected(item) ? 'folder2-open' : 'folder-fill'"></i-bs>
+          <bdi class="tree-name" [title]="item.node.row.name">{{ item.node.row.name }}</bdi>
+          @if (showCounts && item.node.row.total_documents) {
+            <span class="badge rounded-pill text-bg-light border tree-count">
+              {{ item.node.row.total_documents }}
+              <span class="visually-hidden" i18n="@@folder.documents">documents</span>
+            </span>
+          }
+        }
+        @case ('more') {
+          <span class="tree-toggle"></span>
+          <span class="text-primary small" i18n="@@folder.tree.more">Show more</span>
+        }
+      }
+    </li>
+  }
+  @if (loading && lines.length < 2) {
+    @for (width of [60, 45, 70, 50]; track $index) {
+      <li class="tree-line placeholder-glow" role="presentation" aria-hidden="true">
+        <span class="placeholder rounded ms-4" [style.width.%]="width"></span>
+      </li>
+    }
+  }
+</ul>

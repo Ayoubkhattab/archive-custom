@@ -1,0 +1,31 @@
+<form (submit)="$event.preventDefault(); activeModal.close(policy)">
+  <div class="modal-header">
+    <h4 class="modal-title" id="folder-conflict-title" i18n="@@folder.conflict.title">These names are taken there</h4>
+    <button type="button" class="btn-close" aria-label="Close" i18n-aria-label (click)="activeModal.dismiss()"></button>
+  </div>
+  <div class="modal-body">
+    <ul class="small mb-3">
+      @for (conflict of conflicts.slice(0, 8); track conflict.type + conflict.id) {
+        <li><bdi>{{ conflict.name }}</bdi></li>
+      }
+      @if (more > 0) {
+        <li class="text-muted" i18n="@@folder.conflict.more">and {{ more }} more</li>
+      }
+    </ul>
+    <fieldset>
+      <legend class="h6" i18n="@@folder.conflict.question">What should happen to all of them?</legend>
+      @for (option of policies; track option) {
+        <div class="form-check mb-2">
+          <input class="form-check-input" type="radio" name="policy" [id]="'conflict-' + option" [value]="option"
+            [(ngModel)]="policy" [attr.aria-describedby]="'conflict-hint-' + option">
+          <label class="form-check-label" [for]="'conflict-' + option">{{ labels[option] }}</label>
+          <small class="d-block text-muted" [id]="'conflict-hint-' + option">{{ hints[option] }}</small>
+        </div>
+      }
+    </fieldset>
+  </div>
+  <div class="modal-footer">
+    <button type="button" class="btn btn-outline-secondary" (click)="activeModal.dismiss()" i18n="@@folder.cancel">Cancel</button>
+    <button type="submit" class="btn btn-primary" i18n="@@folder.conflict.apply">Continue</button>
+  </div>
+</form>
