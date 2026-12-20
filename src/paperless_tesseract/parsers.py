@@ -7,9 +7,11 @@ from typing import TYPE_CHECKING
 from django.conf import settings
 from PIL import Image
 
+from documents.parsers import PROTECTED
 from documents.parsers import DocumentParser
 from documents.parsers import ParseError
 from documents.parsers import make_thumbnail_from_pdf
+from documents.routing import MIN_PAGE_TEXT
 from documents.text_normalization import looks_garbled
 from documents.utils import maybe_override_pixel_limit
 from documents.utils import run_subprocess
@@ -17,7 +19,7 @@ from paperless.config import OcrConfig
 from paperless.models import ArchiveFileChoices
 from paperless.models import CleanChoices
 from paperless.models import ModeChoices
-
+from paperless_tesseract import ocr_progress
 
 # What ocrmypdf writes to the sidecar for pages it did not OCR, e.g.
 # "[OCR skipped on page 2]" or "[OCR skipped on page(s) 4-6]".
@@ -226,6 +228,26 @@ class RasterisedDocumentParser(DocumentParser):
             # probably not a PDF file.
             return None
 
+    def every_page_has_text(self, pdf_file: Path) -> bool:
+        """
+        False if a page may hold text that only OCR can read: one with an image,
+        or drawn shapes, and no text to speak of. Blank pages don't count.
+        """
+        import pikepdf
+
+        pages = _split_pages(self.pdftotext(pdf_file) or "")
+        try:
+            with pikepdf.open(pdf_file) as pdf:
+                if len(pages) != len(pdf.pages):
+                    return False
+                return all(
+                    len(text.strip()) >= MIN_PAGE_TEXT or _is_blank(page)
+                    for text, page in zip(pages, pdf.pages)
+                )
+        except Exception as e:
+            self.log.debug(f"Could not look at the pages: {e}")
+            return False
+
     def merge_sidecar_with_pdf_text(
         self,
         sidecar_text: str,
@@ -285,7 +307,11 @@ class RasterisedDocumentParser(DocumentParser):
             "jobs": settings.THREADS_PER_WORKER,
             "language": self.settings.language,
             "output_type": self.settings.output_type,
-            "progress_bar": False,
+            # Not a terminal bar: page-by-page progress for the web UI.
+            "progress_bar": True,
+            "plugins": [ocr_progress.PLUGIN],
+            "optimize": settings.OCR_OPTIMIZE,
+            "tesseract_timeout": settings.OCR_PAGE_TIMEOUT,
         }
 
         if "pdfa" in ocrmypdf_args["output_type"]:
@@ -436,6 +462,22 @@ class RasterisedDocumentParser(DocumentParser):
             self.text = text_original
             return
 
+        if (
+            settings.OCR_SKIP_TEXT_PDF
+            and mime_type == "application/pdf"
+            and text_original
+            # Also for a text too short to count as one above.
+            and not looks_garbled(
+                text_original,
+                expect_arabic="ara" in (self.settings.language or "").split("+"),
+            )
+            and self.settings.mode in {ModeChoices.SKIP, ModeChoices.SKIP_NO_ARCHIVE}
+            and self.every_page_has_text(document_path)
+        ):
+            self.log.info("Every page has text, no text recognition needed.")
+            self.text = text_original
+            return
+
         # Either no text was in the original or there should be an archive
         # file created, so OCR the file and create an archive with any
         # text located via OCR
@@ -460,7 +502,8 @@ class RasterisedDocumentParser(DocumentParser):
         try:
             self.log.debug(f"Calling OCRmyPDF with args: {args}")
             # Positional: ocrmypdf 17 renamed this parameter to input_file_or_options.
-            ocrmypdf.ocr(args.pop("input_file"), **args)
+            with ocr_progress.report_to(self.progress):
+                ocrmypdf.ocr(args.pop("input_file"), **args)
 
             if self.settings.skip_archive_file != ArchiveFileChoices.ALWAYS:
                 self.archive_path = archive_path
@@ -476,6 +519,8 @@ class RasterisedDocumentParser(DocumentParser):
             )
             if original_has_text:
                 self.text = text_original
+            else:
+                self.unreadable_reason = PROTECTED
         except SubprocessOutputError as e:
             if "Ghostscript PDF/A rendering" in str(e):
                 self.log.warning(
@@ -507,7 +552,8 @@ class RasterisedDocumentParser(DocumentParser):
 
             try:
                 self.log.debug(f"Fallback: Calling OCRmyPDF with args: {args}")
-                ocrmypdf.ocr(args.pop("input_file"), **args)
+                with ocr_progress.report_to(self.progress):
+                    ocrmypdf.ocr(args.pop("input_file"), **args)
 
                 # Don't return the archived file here, since this file
                 # is bigger and blurry due to --force-ocr.
@@ -535,6 +581,16 @@ class RasterisedDocumentParser(DocumentParser):
                     f"No text was found in {document_path}, the content will be empty.",
                 )
                 self.text = ""
+
+
+def _is_blank(page) -> bool:
+    """No images and next to nothing drawn."""
+    resources = page.obj.get("/Resources")
+    if resources is not None and len(resources.get("/XObject", {})):
+        return False
+    page.contents_coalesce()
+    contents = page.obj.get("/Contents")
+    return contents is None or len(contents.read_bytes()) < 500
 
 
 def _split_pages(text: str) -> list[str]:

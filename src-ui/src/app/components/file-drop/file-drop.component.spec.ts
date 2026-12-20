@@ -9,6 +9,7 @@ import {
   tick,
 } from '@angular/core/testing'
 import { By } from '@angular/platform-browser'
+import { Router } from '@angular/router'
 import { PermissionsService } from 'src/app/services/permissions.service'
 import { SettingsService } from 'src/app/services/settings.service'
 import { ToastService } from 'src/app/services/toast.service'
@@ -160,6 +161,55 @@ describe('FileDropComponent', () => {
     discardPeriodicTasks()
   }))
 
+  it('should upload a dropped folder with its structure', fakeAsync(() => {
+    jest.spyOn(permissionsService, 'currentUserCan').mockReturnValue(true)
+    jest
+      .spyOn(TestBed.inject(Router), 'url', 'get')
+      .mockReturnValue('/folders/7')
+    const folderSpy = jest
+      .spyOn(uploadDocumentsService, 'uploadFolder')
+      .mockReturnValue()
+    const fileEntry = (file: File) => ({
+      isFile: true,
+      isDirectory: false,
+      name: file.name,
+      file: (cb: (file: File) => void) => cb(file),
+    })
+    const directory = (name: string, children: any[]) => ({
+      isFile: false,
+      isDirectory: true,
+      name,
+      createReader: () => {
+        const batches = [children, []]
+        return {
+          readEntries: (cb: (entries: any[]) => void) => cb(batches.shift()),
+        }
+      },
+    })
+    const a = new File(['a'], '1.pdf')
+    const b = new File(['b'], '1.pdf')
+    const root = directory('Project', [
+      fileEntry(a),
+      directory('plans', [fileEntry(b)]),
+    ])
+    const dragEvent = new Event('drop')
+    dragEvent['dataTransfer'] = {
+      items: [{ kind: 'file', webkitGetAsEntry: () => root }],
+      files: [],
+    }
+    component.onDrop(dragEvent as DragEvent)
+    tick(3000)
+    expect(folderSpy).toHaveBeenCalledWith(
+      'Project',
+      [
+        { file: a, path: 'Project' },
+        { file: b, path: 'Project/plans' },
+      ],
+      { folder: 7 }
+    )
+    discardPeriodicTasks()
+  }))
+
   it('should show an error on traverseFileTree error', fakeAsync(() => {
     jest.spyOn(permissionsService, 'currentUserCan').mockReturnValue(true)
     const toastSpy = jest.spyOn(toastService, 'showError')
@@ -241,8 +291,8 @@ describe('FileDropComponent', () => {
 
     return (component as any)
       .traverseFileTree(mockEntry)
-      .then((result: File[]) => {
-        expect(result).toEqual([mockFile])
+      .then((result) => {
+        expect(result).toEqual([{ file: mockFile, path: '' }])
       })
   })
 
@@ -279,7 +329,7 @@ describe('FileDropComponent', () => {
     } as unknown as FileSystemDirectoryEntry
 
     const result = await (component as any).traverseFileTree(mockDirEntry)
-    expect(result).toEqual([file1, file2])
+    expect(result.map(({ file }) => file)).toEqual([file1, file2])
   })
 
   it('should resolve a non-file non-directory entry as an empty array', () => {
@@ -290,7 +340,7 @@ describe('FileDropComponent', () => {
     } as unknown as FileSystemEntry
     return (component as any)
       .traverseFileTree(mockEntry)
-      .then((result: File[]) => {
+      .then((result) => {
         expect(result).toEqual([])
       })
   })

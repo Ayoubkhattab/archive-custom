@@ -24,17 +24,17 @@ class TestTextParser:
     ):
         """
         GIVEN:
-            - Text file which contains invalid UTF bytes
+            - Text file which is not in UTF-8 but in a Windows code page
         WHEN:
             - The file is parsed
         THEN:
             - Parsing continues
-            - Invalid bytes are removed
+            - The text is read as it was written
         """
 
         text_parser.parse(malformed_txt_file, "text/plain")
 
-        assert text_parser.get_text() == "Pantothens�ure\n"
+        assert text_parser.get_text() == "Pantothensäure\n"
         assert text_parser.get_archive_path() is None
 
     def test_thumbnail_large_file(self, text_parser: TextDocumentParser):

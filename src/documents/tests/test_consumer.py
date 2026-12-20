@@ -576,6 +576,7 @@ class TestConsumer(
         self.assertIsNone(document.archive_filename)
         self._assert_first_last_send_progress()
 
+    @override_settings(CONSUMER_STORE_UNREADABLE=False)
     @mock.patch("documents.parsers.document_consumer_declaration.send")
     def testFaultyParser(self, m):
         m.return_value = [
@@ -598,6 +599,7 @@ class TestConsumer(
 
         self._assert_first_last_send_progress(last_status="FAILED")
 
+    @override_settings(CONSUMER_STORE_UNREADABLE=False)
     @mock.patch("documents.parsers.document_consumer_declaration.send")
     def testGenericParserException(self, m):
         m.return_value = [
@@ -619,6 +621,28 @@ class TestConsumer(
                 consumer.run()
 
         self._assert_first_last_send_progress(last_status="FAILED")
+
+    @mock.patch("documents.parsers.document_consumer_declaration.send")
+    def test_unreadable_file_is_stored_without_text(self, m):
+        m.return_value = [
+            (
+                None,
+                {
+                    "parser": self.make_faulty_parser,
+                    "mime_types": {"application/pdf": ".pdf"},
+                    "weight": 0,
+                },
+            ),
+        ]
+        with self.get_consumer(self.get_test_file()) as consumer:
+            result = consumer.run()
+        document = Document.objects.get()
+        self.assertIn(f"New document id {document.pk} created", result)
+        self.assertIn("Stored without text: damaged", result)
+        self.assertEqual(document.content, "")
+        self.assertIsFile(document.source_path)
+        self.assertIsFile(document.thumbnail_path)
+        self._assert_first_last_send_progress()
 
     @mock.patch("documents.consumer.ConsumerPlugin._write")
     def testPostSaveError(self, m):

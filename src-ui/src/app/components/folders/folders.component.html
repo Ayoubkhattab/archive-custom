@@ -9,7 +9,13 @@
       <i-bs width="1em" height="1em" name="upload"></i-bs>
       <span class="d-none d-sm-inline ms-1">رفع ملفات أو ZIP هنا</span>
     </button>
+    <button type="button" class="btn btn-sm btn-outline-primary" (click)="folderInput.click()"
+      title="ارفع مجلداً كاملاً من جهازك مع مجلداته الفرعية، وسيظهر هنا بالبنية نفسها.">
+      <i-bs width="1em" height="1em" name="folder-symlink"></i-bs>
+      <span class="d-none d-sm-inline ms-1">رفع مجلد كامل</span>
+    </button>
     <input #fileInput type="file" multiple hidden (change)="onFilesChosen($event)">
+    <input #folderInput type="file" webkitdirectory hidden (change)="onFolderChosen($event)">
   }
 </pngx-page-header>
 
@@ -86,9 +92,14 @@
                 <span class="ms-1">نقل للأعلى</span>
               </button>
             }
-            <button type="button" class="btn btn-sm btn-outline-danger" (click)="deleteFolder(current)">
-              <i-bs width="1em" height="1em" name="trash"></i-bs>
-              <span class="ms-1">حذف</span>
+            <button type="button" class="btn btn-sm btn-outline-danger" (click)="deleteFolder(current)" [disabled]="deleting"
+              title="حذف المجلد مع مجلداته الفرعية وكل المستندات التي فيها">
+              @if (deleting) {
+                <span class="spinner-border spinner-border-sm"></span>
+              } @else {
+                <i-bs width="1em" height="1em" name="trash"></i-bs>
+              }
+              <span class="ms-1">{{ deleting ? 'جارٍ الحذف…' : 'حذف' }}</span>
             </button>
           }
         </div>
@@ -177,3 +188,7 @@
     }
   </section>
 </div>
+
+@if (canUpload) {
+  <pngx-upload-status></pngx-upload-status>
+}

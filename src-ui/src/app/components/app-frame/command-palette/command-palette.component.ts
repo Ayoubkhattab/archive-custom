@@ -554,6 +554,7 @@ export class CommandPaletteComponent implements AfterViewInit, OnDestroy {
       page('settings', 'gear', $localize`Settings`, '/settings', 'settings preferences اعدادات', this.can(A.Change, T.UISettings)),
       page('config', 'sliders2-vertical', $localize`Configuration`, '/config', 'configuration config تكوين', this.can(A.Change, T.AppConfig)),
       page('usersgroups', 'people', $localize`Users & Groups`, '/usersgroups', 'users groups مستخدمين مجموعات', this.can(A.View, T.User)),
+      page('uploads', 'cloud-arrow-up', $localize`:@@nav.uploads:Uploads`, '/uploads', 'uploads queue رفع ملفات إدارة تقدم', this.can(A.Add, T.Document)),
       page('tasks', 'list-task', $localize`File Tasks`, '/tasks', 'tasks queue مهام', this.can(A.View, T.PaperlessTask)),
       page('logs', 'text-left', $localize`Logs`, '/logs', 'logs سجلات', this.permissionsService.isAdmin()),
     ].filter(Boolean)

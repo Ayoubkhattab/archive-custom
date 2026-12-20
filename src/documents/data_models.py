@@ -2,10 +2,14 @@ import dataclasses
 import datetime
 from enum import IntEnum
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import magic
 from guardian.shortcuts import get_groups_with_perms
 from guardian.shortcuts import get_users_with_perms
+
+if TYPE_CHECKING:
+    from documents.batches import Batch
 
 
 @dataclasses.dataclass
@@ -166,6 +170,8 @@ class ConsumableDocument:
     original_file: Path
     original_path: Path | None = None
     mailrule_id: int | None = None
+    # Set on the files of an unpacked archive (documents/batches.py).
+    batch: "Batch | None" = None
     mime_type: str = dataclasses.field(init=False, default=None)
 
     def __post_init__(self):

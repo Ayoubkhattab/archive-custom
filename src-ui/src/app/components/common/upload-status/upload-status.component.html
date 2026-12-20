@@ -1,0 +1,92 @@
+@if (getStatus(); as statuses) {
+  @if (statuses.length) {
+    <div class="fixed-bottom p-2 p-md-4 d-flex justify-content-end pe-none sidebar-offset upload-status" [class.col-slim]="slimSidebarEnabled">
+      <section class="card shadow pe-auto upload-status-card" aria-label="Uploads" i18n-aria-label="@@upload.panel">
+        <header class="card-header d-flex align-items-center gap-2 py-2">
+          <span class="small fw-semibold flex-grow-1" aria-live="polite">{{ getStatusSummary() }}</span>
+          <a class="small text-nowrap" routerLink="/uploads" i18n="@@upload.manage">Manage</a>
+          @if (getStatusCompleted().length) {
+            <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" (click)="dismissCompleted()">
+              <span i18n="This button dismisses all status messages about processed documents on the dashboard (failed and successful)">Dismiss completed</span>
+              <i-bs class="ms-1" name="check2-all"></i-bs>
+            </button>
+          }
+          <button type="button" class="btn btn-sm p-0 px-1" (click)="collapsed = !collapsed" [attr.aria-expanded]="!collapsed"
+            aria-label="Show or hide the details" i18n-aria-label="@@upload.panel.toggle">
+            <i-bs [name]="collapsed ? 'caret-up' : 'caret-down'"></i-bs>
+          </button>
+        </header>
+
+        @if (collapsed) {
+          <div class="px-3 py-2">
+            <ng-container *ngTemplateOutlet="bar; context: { value: getTotalProgress(), color: 'primary', active: getStatusCompleted().length < statuses.length }"></ng-container>
+          </div>
+        } @else {
+          <ul class="list-group list-group-flush overflow-y-auto">
+            @for (status of statuses; track status) {
+              <li class="list-group-item upload-item">
+                <div class="d-flex align-items-center gap-2">
+                  <i-bs class="flex-shrink-0 text-{{ getStatusColor(status) }}" [name]="getIcon(status)"></i-bs>
+                  <span class="upload-name flex-grow-1 text-truncate" dir="auto" [title]="status.filename">{{ status.filename }}</span>
+                  @if (status.finished) {
+                    <button type="button" class="btn-close btn-close-sm flex-shrink-0" (click)="dismiss(status)" aria-label="Close" i18n-aria-label></button>
+                  } @else {
+                    <span class="small fw-semibold upload-number">{{ getPercent(status) | number }}%</span>
+                  }
+                </div>
+
+                <div class="d-flex gap-1 my-1">
+                  @if (status.uploaded && status.phase !== 4) {
+                    <ng-container *ngTemplateOutlet="bar; context: { value: status.getUploadFraction(), color: getStatusColor(status), active: isUploading(status) }"></ng-container>
+                  }
+                  <ng-container *ngTemplateOutlet="bar; context: { value: getProcessingFraction(status), color: getStatusColor(status), active: !status.finished && !isUploading(status) }"></ng-container>
+                </div>
+
+                <div class="d-flex gap-2 small text-muted">
+                  <span class="flex-grow-1 upload-message" [class.text-danger]="status.phase === 4">{{ getMessage(status) }}</span>
+                  @if (getSpeed(status); as speed) {
+                    <span class="upload-number text-nowrap" dir="ltr">{{ speed }}</span>
+                  }
+                  @if (getTimeLeft(status); as left) {
+                    <span class="upload-number text-nowrap" title="Time left" i18n-title="@@upload.timeLeft">{{ left }}</span>
+                  }
+                  @if (status.finished && status.documentId && canOpenDocuments) {
+                    <a class="text-nowrap" [routerLink]="['/documents', status.documentId]" (click)="dismiss(status)" i18n>Open document</a>
+                  }
+                </div>
+
+                @if (status.batch) {
+                  @if (getBatchProblems(status); as problems) {
+                    <div class="small text-danger-emphasis">{{ problems }}</div>
+                  }
+                  @for (file of getActiveFiles(status); track file) {
+                    <div class="upload-child small">
+                      <div class="d-flex gap-2">
+                        <span class="flex-grow-1 text-truncate" dir="auto" [title]="file.filename">{{ file.filename }}</span>
+                        <span class="upload-number">{{ getPercent(file) | number }}%</span>
+                      </div>
+                      <ng-container *ngTemplateOutlet="bar; context: { value: file.getProcessingFraction(), color: 'primary', active: true }"></ng-container>
+                      <div class="text-muted">{{ getMessage(file) }}</div>
+                    </div>
+                  }
+                  @for (file of status.batch.failures; track $index) {
+                    <div class="upload-child small">
+                      <div class="text-truncate" dir="auto" [title]="file.filename">{{ file.filename }}</div>
+                      <div class="text-danger">{{ getFailureMessage(file.message) }}</div>
+                    </div>
+                  }
+                }
+              </li>
+            }
+          </ul>
+        }
+      </section>
+    </div>
+  }
+}
+
+<ng-template #bar let-value="value" let-color="color" let-active="active">
+  <div class="progress upload-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" [attr.aria-valuenow]="value * 100 | number: '1.0-0'">
+    <div class="progress-bar text-bg-{{ color }}" [class.upload-bar-active]="active" [style.width.%]="value * 100"></div>
+  </div>
+</ng-template>

@@ -11,8 +11,8 @@ import { FormsModule } from '@angular/forms'
 import { ActivatedRoute, Router, RouterModule } from '@angular/router'
 import { NgbPaginationModule } from '@ng-bootstrap/ng-bootstrap'
 import { NgxBootstrapIconsModule } from 'ngx-bootstrap-icons'
-import { Subject, Subscription } from 'rxjs'
-import { switchMap, takeUntil } from 'rxjs/operators'
+import { firstValueFrom, Subject, Subscription } from 'rxjs'
+import { switchMap, takeUntil, throttleTime } from 'rxjs/operators'
 import { Document } from 'src/app/data/document'
 import {
   buildFolderTree,
@@ -31,7 +31,9 @@ import { DocumentService } from 'src/app/services/rest/document.service'
 import { FolderService } from 'src/app/services/rest/folder.service'
 import { ToastService } from 'src/app/services/toast.service'
 import { UploadDocumentsService } from 'src/app/services/upload-documents.service'
+import { WebsocketStatusService } from 'src/app/services/websocket-status.service'
 import { PageHeaderComponent } from '../common/page-header/page-header.component'
+import { UploadStatusComponent } from '../common/upload-status/upload-status.component'
 
 export const FOLDER_PAGE_SIZE = 50
 
@@ -52,12 +54,14 @@ export const FOLDER_PAGE_SIZE = 50
     NgxBootstrapIconsModule,
     PageHeaderComponent,
     RouterModule,
+    UploadStatusComponent,
   ],
 })
 export class FoldersComponent implements OnInit, OnDestroy {
   private folderService = inject(FolderService)
   private documentService = inject(DocumentService)
   private uploadService = inject(UploadDocumentsService)
+  private websocketStatusService = inject(WebsocketStatusService)
   private dialogService = inject(DialogService)
   private toastService = inject(ToastService)
   private permissionsService = inject(PermissionsService)
@@ -78,6 +82,8 @@ export class FoldersComponent implements OnInit, OnDestroy {
   documentCount = 0
   page = 1
   loadingDocuments = false
+  /** A folder is being deleted, which takes a while with many documents. */
+  deleting = false
   includeSubfolders = false
 
   @ViewChild('fileInput') private fileInput?: ElementRef<HTMLInputElement>
@@ -126,6 +132,18 @@ export class FoldersComponent implements OnInit, OnDestroy {
         this.loadDocuments()
       })
     this.reloadFolders()
+
+    // Files appear as they are processed, without reloading the page.
+    this.websocketStatusService
+      .onDocumentConsumptionFinished()
+      .pipe(
+        throttleTime(3000, undefined, { leading: true, trailing: true }),
+        takeUntil(this.unsubscribe)
+      )
+      .subscribe(() => {
+        this.reloadFolders()
+        this.loadDocuments(true)
+      })
   }
 
   ngOnDestroy(): void {
@@ -173,14 +191,15 @@ export class FoldersComponent implements OnInit, OnDestroy {
     this.loadDocuments()
   }
 
-  loadDocuments(): void {
+  /** @param quiet keep showing the current list until the new one is here. */
+  loadDocuments(quiet = false): void {
     this.documentsSubscription?.unsubscribe()
     if (this.currentId === null) {
       this.documents = []
       this.documentCount = 0
       return
     }
-    this.loadingDocuments = true
+    this.loadingDocuments = !quiet
     const params = this.includeSubfolders
       ? { folder__id__tree: this.currentId }
       : { folder__id: this.currentId }
@@ -256,22 +275,53 @@ export class FoldersComponent implements OnInit, OnDestroy {
   }
 
   async deleteFolder(node: FolderNode): Promise<void> {
-    const subfolders = node.children.length
+    // Files may have been added since the page was loaded: what is confirmed
+    // must be what is deleted.
+    try {
+      this.tree = buildFolderTree(
+        await firstValueFrom(this.folderService.list())
+      )
+    } catch (error) {
+      this.toastService.showError('تعذّر تحميل المجلدات', error)
+      return
+    }
+    this.resolveCurrent()
+    node = this.tree.byId.get(node.folder.id)
+    if (!node) {
+      this.toastService.showInfo('هذا المجلد محذوف بالفعل.')
+      this.open(null)
+      return
+    }
+    const documents = node.totalCount
+    const subfolders = this.countSubfolders(node)
+    const contents = [
+      ...(documents ? [`المستندات: ${documents}`] : []),
+      ...(subfolders ? [`المجلدات الفرعية: ${subfolders}`] : []),
+    ].join('، ')
     const confirmed = await this.dialogService.confirm({
       title: `حذف المجلد «${node.folder.name}»`,
       message:
-        (subfolders
-          ? `سيُحذف معه ${subfolders} مجلد فرعي وكل ما تحتها من مجلدات. `
-          : '') + 'المستندات لن تُحذف: ستبقى في الأرشيف خارج أي مجلد.',
+        (contents
+          ? `سيُحذف المجلد مع كل محتوياته (${contents}). `
+          : 'المجلد فارغ وسيُحذف. ') +
+        (documents
+          ? 'تنتقل المستندات إلى سلة المهملات، ويمكن استعادتها منها قبل إفراغها، لكن خارج أي مجلد.'
+          : ''),
       tone: 'danger',
       icon: 'trash',
-      confirmLabel: 'حذف المجلد',
+      confirmLabel: documents ? 'حذف المجلد ومستنداته' : 'حذف المجلد',
       cancelLabel: 'إلغاء',
     })
     if (!confirmed) return
     const parent = node.folder.parent
+    this.deleting = true
     this.folderService.delete(node.folder.id).subscribe({
       next: () => {
+        this.deleting = false
+        this.toastService.showInfo(
+          `حُذف المجلد «${node.folder.name}»` +
+            (documents ? ` ونُقلت مستنداته (${documents}) إلى السلة.` : '.')
+        )
         if (this.isInside(node)) {
           this.open(
             parent != null ? (this.tree.byId.get(parent) ?? null) : null
@@ -279,9 +329,24 @@ export class FoldersComponent implements OnInit, OnDestroy {
         }
         this.reloadFolders()
       },
-      error: (error) =>
-        this.toastService.showError(this.describeError(error), error),
+      error: (error) => {
+        this.deleting = false
+        const refused = Number(error?.error?.undeletable_documents)
+        this.toastService.showError(
+          refused
+            ? `لم يُحذف شيء: في المجلد ${refused} مستند لا تملك صلاحية حذفه.`
+            : this.describeError(error),
+          error
+        )
+      },
     })
+  }
+
+  private countSubfolders(node: FolderNode): number {
+    return node.children.reduce(
+      (sum, child) => sum + 1 + this.countSubfolders(child),
+      0
+    )
   }
 
   chooseFiles(): void {
@@ -301,8 +366,21 @@ export class FoldersComponent implements OnInit, OnDestroy {
     const zips = files.filter((f) => /\.zip$/i.test(f.name)).length
     this.toastService.showInfo(
       zips
-        ? `بدأ رفع ${files.length} ملف. ملفات ZIP ستُفكّ إلى مجلدات بعد المعالجة، ثم حدّث الصفحة لرؤيتها.`
+        ? `بدأ رفع ${files.length} ملف. ملفات ZIP ستُفكّ إلى مجلدات تظهر هنا تلقائياً.`
         : `بدأ رفع ${files.length} ملف إلى هذا المجلد.`
+    )
+  }
+
+  onFolderChosen(event: Event): void {
+    const input = event.target as HTMLInputElement
+    const files = Array.from(input.files ?? [])
+    input.value = ''
+    if (!files.length) return
+    this.uploadService.uploadChosenFolder(files, {
+      folder: this.currentId ?? undefined,
+    })
+    this.toastService.showInfo(
+      `بدأ رفع المجلد (${files.length} ملف) مع مجلداته الفرعية.`
     )
   }
 

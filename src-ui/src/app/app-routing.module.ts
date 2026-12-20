@@ -9,6 +9,7 @@ import { UsersAndGroupsComponent } from './components/admin/users-groups/users-g
 import { AppFrameComponent } from './components/app-frame/app-frame.component'
 import { AiPageComponent } from './components/ai/ai-page/ai-page.component'
 import { FoldersComponent } from './components/folders/folders.component'
+import { UploadsComponent } from './components/uploads/uploads.component'
 import { DashboardComponent } from './components/dashboard/dashboard.component'
 import { DocumentAsnComponent } from './components/document-asn/document-asn.component'
 import { DocumentDetailComponent } from './components/document-detail/document-detail.component'
@@ -55,6 +56,18 @@ export const routes: Routes = [
             type: PermissionType.Document,
           },
           componentName: 'AiPageComponent',
+        },
+      },
+      {
+        path: 'uploads',
+        component: UploadsComponent,
+        canActivate: [PermissionsGuard],
+        data: {
+          requiredPermission: {
+            action: PermissionAction.Add,
+            type: PermissionType.Document,
+          },
+          componentName: 'UploadsComponent',
         },
       },
       {

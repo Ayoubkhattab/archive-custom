@@ -15,7 +15,10 @@ import {
 import { SettingsService } from './services/settings.service'
 import { TasksService } from './services/tasks.service'
 import { ToastService } from './services/toast.service'
-import { WebsocketStatusService } from './services/websocket-status.service'
+import {
+  FILE_STATUS_MESSAGES,
+  WebsocketStatusService,
+} from './services/websocket-status.service'
 
 @Component({
   selector: 'pngx-root',
@@ -82,10 +85,20 @@ export class AppComponent implements OnInit, OnDestroy {
       .onDocumentConsumptionFinished()
       .subscribe((status) => {
         this.tasksService.reload()
+        // One notification for an archive, not one for each of its files.
+        if (status.batchId && !status.batch) return
         if (
           this.showNotification(SETTINGS_KEYS.NOTIFICATIONS_CONSUMER_SUCCESS)
         ) {
-          if (
+          if (status.batch) {
+            const { done, total, failed } = status.batch
+            this.toastService.show({
+              content: failed
+                ? $localize`:@@upload.zip.toastFailed:${status.filename} – ${done - failed} of ${total} files were added, ${failed} could not be added.`
+                : $localize`:@@upload.zip.toastDone:${status.filename} – all ${total} files were added.`,
+              delay: 10000,
+            })
+          } else if (
             this.permissionsService.currentUserCan(
               PermissionAction.View,
               PermissionType.Document
@@ -112,6 +125,9 @@ export class AppComponent implements OnInit, OnDestroy {
       .onDocumentConsumptionFailed()
       .subscribe((status) => {
         this.tasksService.reload()
+        if (status.batchId && !status.batch) return
+        // Whoever cancelled it knows.
+        if (status.message === FILE_STATUS_MESSAGES.cancelled) return
         if (
           this.showNotification(SETTINGS_KEYS.NOTIFICATIONS_CONSUMER_FAILED)
         ) {
@@ -124,6 +140,7 @@ export class AppComponent implements OnInit, OnDestroy {
     this.newDocumentSubscription = this.websocketStatusService
       .onDocumentDetected()
       .subscribe((status) => {
+        if (status.batchId || status.batch) return
         this.tasksService.reload()
         if (
           this.showNotification(

@@ -395,9 +395,16 @@ class DummyProgressManager:
       mock.patch("documents.tasks.ProgressManager", DummyProgressManager)
     """
 
-    def __init__(self, filename: str, task_id: str | None = None) -> None:
+    def __init__(
+        self,
+        filename: str | None = None,
+        task_id: str | None = None,
+        defaults: dict[str, object] | None = None,
+    ) -> None:
         self.filename = filename
         self.task_id = task_id
+        self.defaults = defaults or {}
+        self.failure: str | None = None
         self.payloads = []
 
     def __enter__(self):
@@ -423,6 +430,10 @@ class DummyProgressManager:
     ) -> None:
         # Ensure the layer is open
         self.open()
+
+        if status == ProgressStatusOptions.FAILED and self.failure is None:
+            # str() of a ConsumerStatusShortMessage is its Python name.
+            self.failure = str(getattr(message, "value", message))
 
         payload = {
             "type": "status_update",

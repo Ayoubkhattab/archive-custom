@@ -41,7 +41,7 @@
         <span class="quick-action-sub" i18n="@@dashboard.quick.recentlyAddedSub">Newest arrivals first</span>
       </span>
     </a>
-    <a class="quick-action" routerLink="/tasks" *pngxIfPermissions="{ action: PermissionAction.View, type: PermissionType.PaperlessTask }">
+    <a class="quick-action" routerLink="/uploads" *pngxIfPermissions="{ action: PermissionAction.Add, type: PermissionType.Document }">
       <span class="quick-action-icon"><i-bs name="list-task"></i-bs></span>
       <span class="quick-action-text">
         <span class="quick-action-title" i18n="@@dashboard.quick.tasks">Processing queue</span>

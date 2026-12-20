@@ -82,7 +82,7 @@ services:
       - PAPERLESS_CSRF_TRUSTED_ORIGINS=${PAPERLESS_URL:-http://localhost:8083}
       - PAPERLESS_OCR_LANGUAGE=ara+eng
       - PAPERLESS_OCR_LANGUAGES=ara
-      - PAPERLESS_OCR_DESKEW=true
+      - PAPERLESS_OCR_DESKEW=${OCR_DESKEW:-false}
       - PAPERLESS_OCR_ROTATE_PAGES=true
       - PAPERLESS_OCR_ROTATE_PAGES_THRESHOLD=12.0
       - PAPERLESS_OCR_CLEAN=clean
@@ -90,10 +90,17 @@ services:
       # Arabic OCR accuracy (see .env.prod.example).
       - PAPERLESS_OCR_OVERSAMPLE_DPI=${OCR_OVERSAMPLE_DPI:-300}
       - PAPERLESS_OCR_THRESHOLDING=${OCR_THRESHOLDING:-}
+      - PAPERLESS_OCR_OPTIMIZE=${OCR_OPTIMIZE:-0}
+      - PAPERLESS_OCR_PAGE_TIMEOUT=${OCR_PAGE_TIMEOUT:-300}
+      # PDFs with text on every page are read without text recognition.
+      - PAPERLESS_OCR_SKIP_TEXT_PDF=${OCR_SKIP_TEXT_PDF:-true}
       - PAPERLESS_TIME_ZONE=${TZ:-Asia/Riyadh}
       - PAPERLESS_TIKA_ENABLED=1
       - PAPERLESS_TIKA_GOTENBERG_ENDPOINT=http://gotenberg:3000
       - PAPERLESS_TIKA_ENDPOINT=http://tika:9998
+      # The system must work with no internet at all: never query GitHub for
+      # new versions (it would only time out and slow the UI).
+      - PAPERLESS_ENABLE_UPDATE_CHECK=false
       - PAPERLESS_ADMIN_USER=${ADMIN_USER:-admin}
       - PAPERLESS_ADMIN_PASSWORD=${ADMIN_PASSWORD:?ADMIN_PASSWORD must be set in .env.prod}
       - PAPERLESS_AI_ENABLED=${AI_ENABLED:-yes}
@@ -184,7 +191,7 @@ services:
       - PAPERLESS_SECRET_KEY=${SECRET_KEY:?SECRET_KEY must be set in .env.prod}
       - PAPERLESS_OCR_LANGUAGE=ara+eng
       - PAPERLESS_OCR_LANGUAGES=ara
-      - PAPERLESS_OCR_DESKEW=true
+      - PAPERLESS_OCR_DESKEW=${OCR_DESKEW:-false}
       - PAPERLESS_OCR_ROTATE_PAGES=true
       - PAPERLESS_OCR_ROTATE_PAGES_THRESHOLD=12.0
       - PAPERLESS_OCR_CLEAN=clean
@@ -192,6 +199,10 @@ services:
       # Arabic OCR accuracy (see .env.prod.example).
       - PAPERLESS_OCR_OVERSAMPLE_DPI=${OCR_OVERSAMPLE_DPI:-300}
       - PAPERLESS_OCR_THRESHOLDING=${OCR_THRESHOLDING:-}
+      - PAPERLESS_OCR_OPTIMIZE=${OCR_OPTIMIZE:-0}
+      - PAPERLESS_OCR_PAGE_TIMEOUT=${OCR_PAGE_TIMEOUT:-300}
+      # PDFs with text on every page are read without text recognition.
+      - PAPERLESS_OCR_SKIP_TEXT_PDF=${OCR_SKIP_TEXT_PDF:-true}
       - PAPERLESS_TIME_ZONE=${TZ:-Asia/Riyadh}
       - PAPERLESS_TIKA_ENABLED=1
       - PAPERLESS_TIKA_GOTENBERG_ENDPOINT=http://gotenberg:3000
@@ -215,9 +226,16 @@ services:
       - PAPERLESS_AI_LLM_KEEP_ALIVE=${AI_KEEP_ALIVE:--1}
       - PAPERLESS_AI_LLM_THINKING=${AI_THINKING:-false}
       - PAPERLESS_AI_LLM_NUM_THREAD=${AI_NUM_THREAD:-0}
-      # Documents processed in parallel (upstream default is 1). Each OCR job
-      # uses PAPERLESS_THREADS_PER_WORKER cores, derived from this if unset.
-      - PAPERLESS_TASK_WORKERS=${TASK_WORKERS:-2}
+      # Documents processed in parallel, and the pages of each that are OCR'ed
+      # at once. "auto" and empty: from the server's cores and memory.
+      - PAPERLESS_TASK_WORKERS=${TASK_WORKERS:-auto}
+      - PAPERLESS_THREADS_PER_WORKER=${THREADS_PER_WORKER:-}
+      # Extra workers only for files that need no text recognition.
+      - PAPERLESS_FAST_TASK_WORKERS=${FAST_TASK_WORKERS:-2}
+      # Classify by file and folder names before the text (documents/filing.py).
+      - PAPERLESS_FILE_BY_PLACE=${FILE_BY_PLACE:-true}
+      # Seconds after which a document's processing is stopped (6 hours).
+      - PAPERLESS_WORKER_TIMEOUT=${WORKER_TIMEOUT:-21600}
       # CPU priority of OCR relative to the AI model (0 = equal, 19 = lowest).
       - CELERY_NICE=${CELERY_NICE:-10}
       - DEBUG=false
@@ -289,7 +307,10 @@ services:
       - no-new-privileges:true
 
   tika:
-    image: docker.io/apache/tika:4.1.0-1
+    # Keep on 3.x: Tika 4 removed the /tika/form/text endpoint that the app's
+    # tika-client calls, so every Office document (docx, xlsx...) failed with
+    # "404 Not Found for url http://tika:9998/tika/form/text".
+    image: docker.io/apache/tika:3.2.2.0
     restart: always
     security_opt:
       - no-new-privileges:true

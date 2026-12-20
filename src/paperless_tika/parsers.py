@@ -1,3 +1,4 @@
+import shutil
 from pathlib import Path
 
 import httpx
@@ -7,6 +8,7 @@ from gotenberg_client import GotenbergClient
 from gotenberg_client.options import PdfAFormat
 from tika_client import TikaClient
 
+from documents.generic_parser import GenericDocumentParser
 from documents.parsers import DocumentParser
 from documents.parsers import ParseError
 from documents.parsers import make_thumbnail_from_pdf
@@ -134,3 +136,36 @@ class TikaDocumentParser(DocumentParser):
         This parser only uses the PDF output type configuration currently
         """
         return OutputTypeConfig()
+
+
+# Formats Gotenberg's LibreOffice can turn into a PDF to show.
+_CONVERTIBLE = frozenset(
+    ".rtf .html .htm .docm .dot .dotx .dotm .wpd .wps .pub .xlsm .xlsb .xlt .xltx "
+    ".xltm .pps .pptm .pot .potx .potm .odf .ott .ots .otp .vsd .vsdx .pages "
+    ".numbers .key".split(),
+)
+
+
+class TikaTextParser(TikaDocumentParser):
+    """
+    For formats beyond the office documents above (e-books, web pages, Outlook
+    messages, drawings): the text is what matters, a PDF to show is made only
+    where that is possible.
+    """
+
+    def convert_to_pdf(self, document_path: Path, file_name):
+        if Path(file_name or document_path).suffix.lower() not in _CONVERTIBLE:
+            return None
+        try:
+            return super().convert_to_pdf(document_path, file_name)
+        except ParseError as e:
+            self.log.info(f"No PDF of {file_name} to show: {e}")
+            return None
+
+    def get_thumbnail(self, document_path, mime_type, file_name=None):
+        if self.archive_path:
+            return super().get_thumbnail(document_path, mime_type, file_name)
+        generic = GenericDocumentParser(self.logging_group)
+        shutil.rmtree(generic.tempdir, ignore_errors=True)
+        generic.tempdir = self.tempdir
+        return generic.get_thumbnail(document_path, mime_type, file_name)

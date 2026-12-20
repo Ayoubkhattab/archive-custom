@@ -22,6 +22,7 @@ import { PermissionsService } from './services/permissions.service'
 import { SettingsService } from './services/settings.service'
 import { Toast, ToastService } from './services/toast.service'
 import {
+  FILE_STATUS_MESSAGES,
   FileStatus,
   WebsocketStatusService,
 } from './services/websocket-status.service'
@@ -149,6 +150,10 @@ describe('AppComponent', () => {
       .spyOn(websocketStatusService, 'onDocumentConsumptionFailed')
       .mockReturnValue(fileStatusSubject)
     component.ngOnInit()
+    const cancelled = new FileStatus()
+    cancelled.message = FILE_STATUS_MESSAGES.cancelled
+    fileStatusSubject.next(cancelled)
+    expect(toastSpy).not.toHaveBeenCalled()
     fileStatusSubject.next(new FileStatus())
     expect(toastSpy).toHaveBeenCalled()
   })

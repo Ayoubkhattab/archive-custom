@@ -9,6 +9,7 @@ import { DragDropModule } from '@angular/cdk/drag-drop'
 import { DatePipe, registerLocaleData } from '@angular/common'
 import {
   HTTP_INTERCEPTORS,
+  HttpBackend,
   provideHttpClient,
   withFetch,
   withInterceptorsFromDi,
@@ -228,6 +229,7 @@ import localeZhHant from '@angular/common/locales/zh-Hant'
 import { CorrespondentNamePipe } from './app/pipes/correspondent-name.pipe'
 import { DocumentTypeNamePipe } from './app/pipes/document-type-name.pipe'
 import { StoragePathNamePipe } from './app/pipes/storage-path-name.pipe'
+import { UploadBackend } from './app/utils/upload-backend'
 
 registerLocaleData(localeAf)
 registerLocaleData(localeAr)
@@ -471,5 +473,7 @@ bootstrapApplication(AppComponent, {
     DocumentTypeNamePipe,
     StoragePathNamePipe,
     provideHttpClient(withInterceptorsFromDi(), withFetch()),
+    // After provideHttpClient, to take the place of its backend.
+    { provide: HttpBackend, useClass: UploadBackend },
   ],
 }).catch((err) => console.error(err))

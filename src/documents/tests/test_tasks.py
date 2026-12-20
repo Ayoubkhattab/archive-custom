@@ -4,6 +4,7 @@ from pathlib import Path
 from unittest import mock
 
 from celery import states
+from django.core.cache import cache
 from django.conf import settings
 from django.test import TestCase
 from django.test import override_settings
@@ -348,11 +349,25 @@ class TestAIIndex(DirectoriesMixin, TestCase):
             content="my document",
             checksum="wow",
         )
-        with mock.patch(
-            "documents.tasks.llm_index_add_or_update_document",
-        ) as llm_index_add_or_update_document:
+        cache.clear()
+        with (
+            mock.patch(
+                "documents.tasks.llm_index_add_or_update_document",
+            ) as llm_index_add_or_update_document,
+            mock.patch("documents.tasks.llmindex_index") as build,
+            mock.patch("documents.tasks.vector_store_file_exists") as exists,
+        ):
+            exists.return_value = True
             tasks.update_document_in_llm_index(doc)
             llm_index_add_or_update_document.assert_called_once_with(doc)
+            build.assert_not_called()
+
+            # No index yet: built as a whole, once, by the first document.
+            exists.return_value = False
+            tasks.update_document_in_llm_index(doc)
+            tasks.update_document_in_llm_index(doc)
+            llm_index_add_or_update_document.assert_called_once()
+            build.assert_called_once_with(scheduled=False, auto=True)
 
     def test_remove_document_from_llm_index(self):
         """

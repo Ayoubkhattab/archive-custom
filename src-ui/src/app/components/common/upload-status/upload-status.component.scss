@@ -1,0 +1,76 @@
+.upload-status {
+  z-index: 1020; // below dialogs and dropdown menus
+}
+
+.upload-status-card {
+  width: 100%;
+  max-width: 26rem;
+  max-height: calc(100vh - 208px); // below the upload button of the dashboard
+  overflow: hidden;
+
+  @media screen and (max-width: 767.98px) {
+    max-width: none;
+    max-height: 50vh;
+  }
+}
+
+.upload-name {
+  font-size: 0.85rem;
+  font-weight: 600;
+  min-width: 0;
+}
+
+.upload-message {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+// Digits of equal width: the figures change constantly and must not jump.
+.upload-number {
+  font-variant-numeric: tabular-nums;
+}
+
+.upload-bar {
+  flex: 1 1 0;
+  height: 0.4rem;
+
+  .progress-bar {
+    // About as long as the time between two updates, so the bar glides.
+    transition: width 0.6s linear, background-color 0.3s;
+  }
+}
+
+.upload-bar-active {
+  animation: upload-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes upload-pulse {
+  50% {
+    opacity: 0.65;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .upload-bar .progress-bar {
+    transition: none;
+  }
+
+  .upload-bar-active {
+    animation: none;
+  }
+}
+
+.upload-child {
+  margin-top: 0.5rem;
+  padding-inline-start: 0.75rem;
+  border-inline-start: 2px solid var(--bs-border-color);
+
+  .upload-bar {
+    height: 0.25rem;
+    margin: 0.2rem 0;
+  }
+}
+
+.btn-close-sm {
+  font-size: 0.65rem;
+}

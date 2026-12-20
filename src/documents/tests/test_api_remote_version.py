@@ -1,3 +1,4 @@
+import httpx
 import pytest
 from django.contrib.auth.models import User
 from django.core.cache import cache
@@ -117,3 +118,21 @@ class TestApiRemoteVersion:
 
         assert "update_available" in response.data
         assert not response.data["update_available"]
+
+    def test_remote_version_failure_is_not_repeated(
+        self,
+        rest_api_client: APIClient,
+        httpx_mock: HTTPXMock,
+    ):
+        # One answer only: a second outbound request would fail the test.
+        httpx_mock.add_exception(httpx.ConnectTimeout("no internet"))
+
+        for _ in range(2):
+            response = rest_api_client.get(self.ENDPOINT)
+            assert response.status_code == status.HTTP_200_OK
+            assert not response.data["update_available"]
+
+    def test_remote_version_switched_off(self, rest_api_client: APIClient, settings):
+        settings.ENABLE_UPDATE_CHECK = False
+        response = rest_api_client.get(self.ENDPOINT)
+        assert response.data == {"version": "0.0.0", "update_available": False}

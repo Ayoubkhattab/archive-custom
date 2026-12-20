@@ -1,5 +1,6 @@
 import logging
 import shutil
+from functools import wraps
 from pathlib import Path
 
 try:
@@ -23,6 +24,7 @@ except ImportError:
     AI_LIBS_AVAILABLE = False
 
 from django.conf import settings
+from filelock import FileLock
 
 if AI_LIBS_AVAILABLE:
     from llama_index.vector_stores.faiss import FaissVectorStore
@@ -146,6 +148,22 @@ def vector_store_file_exists():
     return Path(settings.LLM_INDEX_DIR / "default__vector_store.json").exists()
 
 
+def _exclusive(function):
+    """
+    Every change loads the whole index, adds to it and writes all of it back, so
+    of two at the same time one would undo the other.
+    """
+
+    @wraps(function)
+    def locked(*args, **kwargs):
+        settings.LLM_INDEX_DIR.parent.mkdir(parents=True, exist_ok=True)
+        with FileLock(f"{settings.LLM_INDEX_DIR}.lock"):
+            return function(*args, **kwargs)
+
+    return locked
+
+
+@_exclusive
 def update_llm_index(*, progress_bar_disable=False, rebuild=False) -> str:
     """
     Rebuild or update the LLM index.
@@ -219,6 +237,7 @@ def update_llm_index(*, progress_bar_disable=False, rebuild=False) -> str:
     return msg
 
 
+@_exclusive
 def llm_index_add_or_update_document(document: Document):
     """
     Adds or updates a document in the LLM index.
@@ -241,6 +260,7 @@ def llm_index_add_or_update_document(document: Document):
     index.storage_context.persist(persist_dir=settings.LLM_INDEX_DIR)
 
 
+@_exclusive
 def llm_index_remove_document(document: Document):
     """
     Removes a document from the LLM index.

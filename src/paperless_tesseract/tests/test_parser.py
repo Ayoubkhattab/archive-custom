@@ -975,3 +975,37 @@ class TestParserFileTypes(DirectoriesMixin, FileSystemAssertsMixin, TestCase):
             parser.get_text().lower(),
             r"this is a ?webp document, created 11/14/2022.",
         )
+
+
+class TestSkipTextPdf(DirectoriesMixin, FileSystemAssertsMixin, TestCase):
+    """PDFs that have text on every page need no text recognition."""
+
+    SAMPLES = Path(__file__).parent / "samples"
+
+    def parse(self, name):
+        # Its directory goes with the scratch directory of the test.
+        parser = RasterisedDocumentParser(uuid.uuid4())
+        with mock.patch("ocrmypdf.ocr", side_effect=RuntimeError("ran OCR")):
+            parser.parse(self.SAMPLES / name, "application/pdf")
+        return parser
+
+    @override_settings(OCR_SKIP_TEXT_PDF=True, OCR_MODE="skip")
+    def test_digital_pdf(self):
+        parser = self.parse("simple-digital.pdf")
+        self.assertIn("This is a test document.", parser.get_text())
+        self.assertIsNone(parser.archive_path)
+
+    @override_settings(OCR_SKIP_TEXT_PDF=True, OCR_MODE="skip")
+    def test_one_scanned_page_is_enough(self):
+        for name in ("multi-page-mixed.pdf", "multi-page-images.pdf"):
+            with self.assertRaisesMessage(ParseError, "ran OCR"):
+                self.parse(name)
+
+    def test_only_when_wanted(self):
+        for options in (
+            {"OCR_SKIP_TEXT_PDF": False, "OCR_MODE": "skip"},
+            {"OCR_SKIP_TEXT_PDF": True, "OCR_MODE": "force"},
+        ):
+            with override_settings(**options):
+                with self.assertRaisesMessage(ParseError, "ran OCR"):
+                    self.parse("simple-digital.pdf")

@@ -1,4 +1,5 @@
 import { Component, HostListener, inject } from '@angular/core'
+import { Router } from '@angular/router'
 import {
   PermissionAction,
   PermissionsService,
@@ -6,7 +7,11 @@ import {
 } from 'src/app/services/permissions.service'
 import { SettingsService } from 'src/app/services/settings.service'
 import { ToastService } from 'src/app/services/toast.service'
-import { UploadDocumentsService } from 'src/app/services/upload-documents.service'
+import {
+  FolderFile,
+  UploadDocumentsService,
+  UploadOptions,
+} from 'src/app/services/upload-documents.service'
 
 @Component({
   selector: 'pngx-file-drop',
@@ -19,6 +24,7 @@ export class FileDropComponent {
   private toastService = inject(ToastService)
   private uploadDocumentsService = inject(UploadDocumentsService)
   private permissionsService = inject(PermissionsService)
+  private router = inject(Router)
 
   private fileLeaveTimeoutID: any
   fileIsOver: boolean = false
@@ -69,15 +75,20 @@ export class FileDropComponent {
     }, ms)
   }
 
-  private traverseFileTree(entry: FileSystemEntry): Promise<File[]> {
+  /** All files in the entry, each with the folder it is in. */
+  private traverseFileTree(
+    entry: FileSystemEntry,
+    path = ''
+  ): Promise<FolderFile[]> {
     if (entry.isFile) {
       return new Promise((resolve, reject) => {
         ;(entry as FileSystemFileEntry).file(resolve, reject)
-      }).then((file: File) => [file])
+      }).then((file: File) => [{ file, path }])
     }
 
     if (entry.isDirectory) {
-      return new Promise<File[]>((resolve, reject) => {
+      const folderPath = path ? `${path}/${entry.name}` : entry.name
+      return new Promise<FolderFile[]>((resolve, reject) => {
         const dirReader = (entry as FileSystemDirectoryEntry).createReader()
         const allEntries: FileSystemEntry[] = []
 
@@ -85,7 +96,7 @@ export class FileDropComponent {
           dirReader.readEntries((batch) => {
             if (batch.length === 0) {
               const promises = allEntries.map((child) =>
-                this.traverseFileTree(child)
+                this.traverseFileTree(child, folderPath)
               )
               Promise.all(promises)
                 .then((results) => resolve([].concat(...results)))
@@ -108,6 +119,10 @@ export class FileDropComponent {
     if (!this.dragDropEnabled) return
     event.preventDefault()
     event.stopImmediatePropagation()
+
+    // Dropped on an open folder: that is where the files go.
+    const openFolder = /^\/folders\/(\d+)/.exec(this.router.url)
+    const options: UploadOptions = openFolder ? { folder: +openFolder[1] } : {}
 
     const files: File[] = []
     const entries: FileSystemEntry[] = []
@@ -133,9 +148,20 @@ export class FileDropComponent {
       const promises = entries.map((entry) => this.traverseFileTree(entry))
       Promise.all(promises)
         .then((results) => {
-          files.push(...[].concat(...results))
           this.toastService.showInfo($localize`Initiating upload...`, 3000)
-          files.forEach((file) => this.uploadDocumentsService.uploadFile(file))
+          results.forEach((found, i) => {
+            if (entries[i].isDirectory) {
+              // Its folders are kept, as for a ZIP archive.
+              this.uploadDocumentsService.uploadFolder(
+                entries[i].name,
+                found,
+                options
+              )
+            } else files.push(...found.map(({ file }) => file))
+          })
+          files.forEach((file) =>
+            this.uploadDocumentsService.uploadFile(file, options)
+          )
         })
         .catch((e) => {
           this.toastService.showError(
@@ -144,7 +170,9 @@ export class FileDropComponent {
         })
     } else if (files.length) {
       this.toastService.showInfo($localize`Initiating upload...`, 3000)
-      files.forEach((file) => this.uploadDocumentsService.uploadFile(file))
+      files.forEach((file) =>
+        this.uploadDocumentsService.uploadFile(file, options)
+      )
     }
 
     this.onDragLeave(event, true)

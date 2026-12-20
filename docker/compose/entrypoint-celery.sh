@@ -28,4 +28,37 @@ echo "Redis is ready."
 # answer crawl. With nice 10 background work still uses every idle core but
 # yields them the moment a question is being answered. (Raising niceness needs
 # no privileges, so this works under no-new-privileges.)
-exec nice -n "${CELERY_NICE:-10}"   celery -A paperless worker --loglevel=info --without-mingle --without-gossip
+#
+# Three workers (see src/documents/routing.py):
+#   main   scans and images, and whatever else waits when it has a free slot
+#   fast   files that need no text recognition, so they never wait for a book
+#   index  the AI index, which can only be changed by one task at a time
+start_worker() {
+  local name=$1 queues=$2
+  shift 2
+  nice -n "${CELERY_NICE:-10}" \
+    celery -A paperless worker --hostname "${name}@%h" --queues "$queues" \
+      --loglevel=info --without-mingle --without-gossip "$@" &
+}
+
+start_worker main urgent,fast,celery
+start_worker fast fast --concurrency "${PAPERLESS_FAST_TASK_WORKERS:-2}"
+start_worker index index --concurrency 1
+
+# "docker stop" reaches only this shell: pass it on, so that the workers can
+# finish or give back what they hold.
+stopping=0
+stop_workers() {
+  stopping=1
+  kill -TERM $(jobs -p) 2>/dev/null || true
+}
+trap stop_workers TERM INT
+
+# If one of them ends, end the container: Docker restarts it with all three.
+set +e
+wait -n
+code=$?
+[ "$stopping" = 1 ] && code=0 || echo "A Celery worker ended (code $code), restarting."
+kill -TERM $(jobs -p) 2>/dev/null
+wait
+exit "$code"

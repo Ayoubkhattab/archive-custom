@@ -103,6 +103,7 @@ from rest_framework.viewsets import ModelViewSet
 from rest_framework.viewsets import ReadOnlyModelViewSet
 from rest_framework.viewsets import ViewSet
 
+from documents import batches
 from documents import bulk_edit
 from documents import correspondence
 from documents import index
@@ -142,7 +143,10 @@ from documents.filters import PaperlessTaskFilterSet
 from documents.filters import ShareLinkFilterSet
 from documents.filters import StoragePathFilterSet
 from documents.filters import TagFilterSet
+from documents.folders import DocumentsNotDeletable
 from documents.folders import can_change_folder
+from documents.folders import delete_folder_with_documents
+from documents.folders import folder_at_path
 from documents.folders import visible_documents
 from documents.folders import visible_folder_ids
 from documents.mail import EmailAttachment
@@ -177,6 +181,7 @@ from documents.permissions import ViewDocumentsPermissions
 from documents.permissions import get_document_count_filter_for_user
 from documents.permissions import get_objects_for_user_owner_aware
 from documents.permissions import has_perms_owner_aware
+from documents.permissions import undeletable_documents
 from documents.permissions import set_permissions_for_object
 from documents.schema import generate_object_with_permissions_schema
 from documents.serialisers import AcknowledgeTasksViewSerializer
@@ -220,6 +225,7 @@ from documents.tasks import llmindex_index
 from documents.tasks import sanity_check
 from documents.tasks import train_classifier
 from documents.tasks import update_document_parent_tags
+from documents.utils import fit_filename
 from documents.utils import get_boolean
 from paperless import version
 from paperless.celery import app as celery_app
@@ -1049,6 +1055,8 @@ class DocumentViewSet(
                 logger.exception(f"Issue getting metadata for {file}")
                 # TODO: cover GPG errors, remove later.
                 return []
+            finally:
+                parser.cleanup()
         else:  # pragma: no cover
             logger.warning(f"No parser for {mime_type}")
             return []
@@ -2254,23 +2262,9 @@ class BulkEditView(PassUserMixin):
             )
 
             # For delete: check delete permissions
-            # Global delete_document perm (from group) allows deleting any viewable doc
-            # Object-level delete_document perm allows deleting that specific doc
             # For other methods: check change permissions (global + object-level)
             if method == bulk_edit.delete:
-                has_global_delete = user.has_perm("documents.delete_document")
-                if has_global_delete:
-                    # Global delete perm: user can delete any doc they can view
-                    has_perms = all(
-                        has_perms_owner_aware(user, "view_document", doc)
-                        for doc in document_objs
-                    )
-                else:
-                    # No global delete: need object-level delete on each doc
-                    has_perms = all(
-                        has_perms_owner_aware(user, "delete_document", doc)
-                        for doc in document_objs
-                    )
+                has_perms = not undeletable_documents(user, document_objs)
             else:
                 has_perms = user.has_perm("documents.change_document") and all(
                     has_perms_owner_aware(user, "change_document", doc)
@@ -2426,8 +2420,9 @@ class PostDocumentView(GenericAPIView):
 def new_upload_path(doc_name: str) -> Path:
     """A fresh path in SCRATCH_DIR for an uploaded file awaiting consumption."""
     settings.SCRATCH_DIR.mkdir(parents=True, exist_ok=True)
-    return Path(tempfile.mkdtemp(dir=settings.SCRATCH_DIR)) / Path(
-        pathvalidate.sanitize_filename(doc_name),
+    return Path(tempfile.mkdtemp(dir=settings.SCRATCH_DIR)) / (
+        # Shortened first: pathvalidate would cut off the extension.
+        pathvalidate.sanitize_filename(fit_filename(doc_name))
     )
 
 
@@ -2452,9 +2447,30 @@ def queue_uploaded_document(
     t = int(mktime(datetime.now().timetuple()))
     os.utime(temp_file_path, times=(t, t))
 
+    if folder_path := validated_data.get("folder_path"):
+        folder = folder_at_path(
+            Folder.objects.filter(pk=folder_id).first() if folder_id else None,
+            folder_path,
+            request.user.id,
+        )
+        folder_id = folder.id if folder else None
+
+    batch = None
+    if batch_id := validated_data.get("batch_id"):
+        batch = batches.Batch(
+            id=str(batch_id),
+            filename=validated_data["batch_name"],
+            total=validated_data["batch_total"],
+            owner_id=request.user.id,
+        )
+        if not batches.join(batch):
+            # Someone else's: the file is filed all the same, on its own.
+            batch = None
+
     input_doc = ConsumableDocument(
         source=DocumentSource.WebUI if from_webui else DocumentSource.ApiUpload,
         original_file=temp_file_path,
+        batch=batch,
     )
     custom_fields = None
     if isinstance(cf, dict) and cf:
@@ -3553,8 +3569,9 @@ class FolderViewSet(ModelViewSet):
     The folder tree. Every folder the user can see comes in one list (folders
     are few), each with its parent, so the client builds the tree itself.
 
-    Deleting a folder deletes its subfolders; the documents in them stay and
-    are no longer in a folder.
+    Deleting a folder deletes its subfolders and all documents in them, which
+    go to the trash like any deleted document. It is refused as a whole when the
+    user may not delete one of the documents.
     """
 
     model = Folder
@@ -3593,7 +3610,18 @@ class FolderViewSet(ModelViewSet):
 
     def perform_destroy(self, instance):
         self._check_can_change(instance)
-        instance.delete()
+        try:
+            delete_folder_with_documents(instance, self.request.user)
+        except DocumentsNotDeletable as e:
+            raise PermissionDenied(
+                {
+                    "detail": _(
+                        "The folder holds documents you may not delete. "
+                        "Nothing was deleted.",
+                    ),
+                    "undeletable_documents": e.count,
+                },
+            )
 
 
 class StoragePathViewSet(ModelViewSet, PermissionsAwareDocumentCountMixin):
@@ -3764,11 +3792,15 @@ class RemoteVersionView(GenericAPIView):
     def get(self, request, format=None):
         current_version = packaging_version.parse(version.__full_version_str__)
         remote_version = cache.get(self.cache_key)
-        if remote_version is None:
+        if settings.ENABLE_UPDATE_CHECK is False:
+            # Switched off by the administrator, e.g. a server without internet.
+            remote_version = "0.0.0"
+        elif remote_version is None:
             try:
                 resp = httpx.get(
                     "https://api.github.com/repos/paperless-ngx/paperless-ngx/releases/latest",
                     headers={"Accept": "application/json"},
+                    timeout=5,
                 )
                 resp.raise_for_status()
                 data = resp.json()
@@ -3784,6 +3816,9 @@ class RemoteVersionView(GenericAPIView):
                 cache.set(self.cache_key, remote_version, 60 * 15)
             else:
                 remote_version = "0.0.0"
+                # Without internet every attempt only blocks until it times
+                # out: don't repeat it on each page load.
+                cache.set(self.cache_key, remote_version, 60 * 15)
 
         is_greater_than_current = (
             packaging_version.parse(remote_version) > current_version
@@ -3888,6 +3923,44 @@ class TasksViewSet(ReadOnlyModelViewSet):
             return Response({"result": result})
         except Exception:
             return HttpResponseBadRequest()
+
+    @extend_schema(
+        description=(
+            "Progress of the files unpacked from a ZIP archive, by the task id "
+            "its upload returned."
+        ),
+        parameters=[
+            OpenApiParameter(name="task_id", type=str, required=True),
+        ],
+        responses=inline_serializer(
+            name="BatchProgress",
+            fields={
+                "total": serializers.IntegerField(),
+                "done": serializers.IntegerField(),
+                "failed": serializers.IntegerField(),
+                "skipped": serializers.IntegerField(),
+                "failures": serializers.ListField(
+                    child=serializers.DictField(child=serializers.CharField()),
+                ),
+            },
+        ),
+        filters=False,
+    )
+    @action(
+        methods=["get"],
+        detail=False,
+        permission_classes=[IsAuthenticated],
+        pagination_class=None,
+    )
+    def batch(self, request):
+        task_id = request.query_params.get("task_id", "")
+        meta = batches.metadata(task_id)
+        if meta is None or (
+            meta["owner_id"] != request.user.id and not is_system_admin(request.user)
+        ):
+            raise Http404
+        state = batches.progress(task_id, meta["total"], meta["skipped"])
+        return Response(state.as_dict())
 
     @action(methods=["post"], detail=False)
     def run(self, request):

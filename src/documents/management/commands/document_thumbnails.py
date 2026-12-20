@@ -9,12 +9,16 @@ from django.core.management.base import BaseCommand
 from documents.management.commands.mixins import MultiProcessMixin
 from documents.management.commands.mixins import ProgressBarMixin
 from documents.models import Document
-from documents.parsers import get_parser_class_for_mime_type
+from documents.parser_choice import choose_parser
 
 
 def _process_document(doc_id):
     document: Document = Document.objects.get(id=doc_id)
-    parser_class = get_parser_class_for_mime_type(document.mime_type)
+    parser_class = choose_parser(
+        document.mime_type,
+        document.source_path,
+        document.original_filename,
+    )
 
     if parser_class:
         parser = parser_class(logging_group=None)

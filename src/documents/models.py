@@ -232,8 +232,9 @@ class StoragePath(MatchingModel):
 class Folder(ModelWithOwner):
     """
     A folder documents are filed in, such as one of the folders of an uploaded
-    ZIP archive. Folders nest; deleting one deletes its subfolders, while the
-    documents in them stay and are simply no longer in a folder.
+    ZIP archive. Folders nest. To delete one with the documents in it, use
+    documents.folders.delete_folder_with_documents; delete() alone leaves the
+    documents behind, outside any folder.
     """
 
     MAX_NESTING_DEPTH: Final[int] = 20
@@ -920,6 +921,29 @@ class PaperlessTask(ModelWithOwner):
         verbose_name=_("Task Type"),
         help_text=_("The type of task that was run"),
     )
+
+    # For files waiting to be consumed, see documents/upload_queue.py.
+
+    # A worker has started it, or it was cancelled before one did.
+    claimed = models.BooleanField(_("Claimed"), default=False)
+
+    # What is needed to run it again.
+    arguments = models.JSONField(_("Task Arguments"), null=True)
+
+    queue = models.CharField(_("Queue"), max_length=32, null=True)
+
+    file_size = models.BigIntegerField(_("File Size"), null=True)
+
+    # Task id of the archive or folder the file was uploaded with.
+    batch_id = models.CharField(_("Batch"), max_length=64, null=True, db_index=True)
+
+    class Meta:
+        indexes = [
+            models.Index(
+                fields=["task_name", "acknowledged", "status"],
+                name="documents_task_upload_list",
+            ),
+        ]
 
     def __str__(self) -> str:
         return f"Task {self.task_id}"

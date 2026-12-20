@@ -1,12 +1,17 @@
 import io
 import zipfile
 from pathlib import Path
+from unittest import mock
 
 import pytest
 from django.contrib.auth.models import User
+from django.core.cache import cache
 from django.test import TestCase
 from django.test import override_settings
+from rest_framework.test import APIClient
 
+from documents import batches
+from documents.consumer import ConsumerError
 from documents.data_models import ConsumableDocument
 from documents.data_models import DocumentMetadataOverrides
 from documents.data_models import DocumentSource
@@ -132,6 +137,7 @@ class TestPlan:
 class TestZipArchivePlugin(DirectoriesMixin, DocumentConsumeDelayMixin, TestCase):
     def setUp(self):
         super().setUp()
+        cache.clear()
         self.user = User.objects.create_user("uploader")
 
     def write_zip(self, entries: dict[str, bytes], name="Project.zip") -> Path:
@@ -141,7 +147,7 @@ class TestZipArchivePlugin(DirectoriesMixin, DocumentConsumeDelayMixin, TestCase
                 archive.writestr(entry, data)
         return path
 
-    def run_plugin(self, path: Path, **overrides):
+    def run_plugin(self, path: Path, *, error=StopConsumeTaskError, **overrides):
         input_doc = ConsumableDocument(
             source=DocumentSource.ApiUpload,
             original_file=path,
@@ -158,10 +164,15 @@ class TestZipArchivePlugin(DirectoriesMixin, DocumentConsumeDelayMixin, TestCase
             self.dirs.scratch_dir,
             "task",
         )
+        self.status_mgr = plugin.status_mgr
         assert plugin.able_to_run
-        with pytest.raises(StopConsumeTaskError) as stop:
+        with pytest.raises(error) as stop:
             plugin.run()
-        return stop.value.message
+        return str(stop.value)
+
+    @property
+    def last_message(self) -> dict:
+        return self.status_mgr.payloads[-1]["data"]
 
     def test_unpacks_into_folders(self):
         path = self.write_zip(
@@ -208,6 +219,102 @@ class TestZipArchivePlugin(DirectoriesMixin, DocumentConsumeDelayMixin, TestCase
         target = Folder.objects.create(name="Contracts", owner=self.user)
         self.run_plugin(self.write_zip({"x.txt": b"1"}), folder_id=target.pk)
         assert Folder.objects.get(name="Project").parent == target
+
+    def test_files_belong_to_the_archives_batch(self):
+        self.run_plugin(self.write_zip({"a.txt": b"1", "b.txt": b"2", "c.txt": b""}))
+        calls = list(self.get_all_consume_delay_call_args())
+        assert {doc.batch.id for doc, _ in calls} == {"task"}
+        assert {doc.batch.total for doc, _ in calls} == {2}
+
+        # Unpacked but not finished: its files are still waiting.
+        assert self.last_message["status"] == "WORKING"
+        assert self.last_message["batch"] == {
+            "total": 2,
+            "done": 0,
+            "failed": 0,
+            "skipped": 1,
+            "failures": [],
+        }
+        batch = calls[0][0].batch
+        assert not batches.finish_member(self.status_mgr, batch, "t1", failed=False)
+        assert self.last_message["status"] == "WORKING"
+        # Reported twice, counted once.
+        assert not batches.finish_member(self.status_mgr, batch, "t1", failed=True)
+        assert batches.finish_member(self.status_mgr, batch, "t2", failed=True)
+        assert self.last_message["status"] == "SUCCESS"
+        assert self.last_message["task_id"] == "task"
+        assert self.last_message["batch"]["done"] == 2
+        assert self.last_message["batch"]["failed"] == 1
+
+    def test_one_damaged_file_does_not_stop_the_others(self):
+        path = self.write_zip(
+            {"a.txt": b"first", "bad.txt": b"DAMAGED", "z.txt": b"last"},
+        )
+        path.write_bytes(path.read_bytes().replace(b"DAMAGED", b"damaged"))
+        message = self.run_plugin(path)
+        assert "Unpacked 2" in message
+        assert "1 skipped" in message
+        names = {o.filename for _, o in self.get_all_consume_delay_call_args()}
+        assert names == {"a.txt", "z.txt"}
+        # Counted, or the archive would never finish.
+        assert self.last_message["batch"]["done"] == 1
+        assert self.last_message["batch"]["failed"] == 1
+        # And named: it has no task of its own that could tell.
+        assert self.last_message["batch"]["failures"] == [
+            {"filename": "bad.txt", "message": "archive_entry_unreadable"},
+        ]
+
+    def test_unsupported_compression_is_skipped(self):
+        path = self.write_zip({"a.txt": b"first", "b.txt": b"second"})
+        real_open = zipfile.ZipFile.open
+
+        def no_deflate64(archive, info, *args, **kwargs):
+            if info.filename == "a.txt":
+                raise NotImplementedError("That compression method is not supported")
+            return real_open(archive, info, *args, **kwargs)
+
+        with mock.patch.object(zipfile.ZipFile, "open", no_deflate64):
+            message = self.run_plugin(path)
+        assert "Unpacked 1" in message
+
+    def test_long_arabic_names(self):
+        # Valid on Windows (characters), too long for Linux (bytes).
+        name = "مستند" * 40 + ".txt"
+        self.run_plugin(self.write_zip({name: b"1"}))
+        input_doc, overrides = self.get_last_consume_delay_call_args()
+        assert overrides.filename == input_doc.original_file.name
+        assert input_doc.original_file.read_bytes() == b"1"
+        assert len(input_doc.original_file.name.encode()) <= 255
+        assert input_doc.original_file.suffix == ".txt"
+
+    def test_empty_archive(self):
+        self.run_plugin(self.write_zip({"a.txt": b""}), error=ConsumerError)
+        assert self.last_message["status"] == "FAILED"
+        assert self.last_message["message"] == "archive_empty"
+        assert not Folder.objects.exists()
+
+    def test_not_enough_disk_space(self):
+        usage = mock.Mock(free=10)
+        with mock.patch("documents.zip_plugin.shutil.disk_usage", return_value=usage):
+            self.run_plugin(self.write_zip({"a.txt": b"1"}), error=ConsumerError)
+        assert self.last_message["message"] == "archive_no_space"
+        self.consume_file_mock.assert_not_called()
+
+    def test_progress_endpoint(self):
+        self.run_plugin(self.write_zip({"a.txt": b"1", "b.txt": b"2"}))
+        url = "/api/tasks/batch/?task_id=task"
+        client = APIClient()
+        assert client.get(url).status_code in (401, 403)
+        client.force_authenticate(User.objects.create_user("someone_else"))
+        assert client.get(url).status_code == 404
+        client.force_authenticate(self.user)
+        assert client.get(url).data == {
+            "total": 2,
+            "done": 0,
+            "failed": 0,
+            "skipped": 0,
+            "failures": [],
+        }
 
     def test_not_for_office_files(self):
         path = self.write_zip({"[Content_Types].xml": b"x", "word/document.xml": b"x"})

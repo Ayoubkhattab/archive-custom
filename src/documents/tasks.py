@@ -2,15 +2,21 @@ import datetime
 import logging
 import shutil
 import uuid
+from contextlib import contextmanager
+from contextlib import suppress
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import tqdm
+from billiard.exceptions import WorkerLostError
 from celery import Task
 from celery import shared_task
 from celery import states
+from celery.exceptions import Ignore
+from celery.worker.request import Request
 from django.conf import settings
 from django.contrib.contenttypes.models import ContentType
+from django.core.cache import cache
 from django.db import models
 from django.db import transaction
 from django.db.models.signals import post_save
@@ -18,8 +24,10 @@ from django.utils import timezone
 from filelock import FileLock
 from whoosh.writing import AsyncWriter
 
+from documents import batches
 from documents import index
 from documents import sanity_checker
+from documents import upload_queue
 from documents.barcodes import BarcodePlugin
 from documents.caching import clear_document_caches
 from documents.classifier import DocumentClassifier
@@ -43,7 +51,7 @@ from documents.models import Tag
 from documents.models import WorkflowRun
 from documents.models import WorkflowTrigger
 from documents.parsers import DocumentParser
-from documents.parsers import get_parser_class_for_mime_type
+from documents.parser_choice import choose_parser
 from documents.plugins.base import ConsumeTaskPlugin
 from documents.plugins.base import ProgressManager
 from documents.plugins.base import StopConsumeTaskError
@@ -54,6 +62,7 @@ from documents.signals.handlers import cleanup_document_deletion
 from documents.signals.handlers import run_workflows
 from documents.utils import file_md5
 from documents.workflows.utils import get_workflows_for_trigger
+from documents.zip_plugin import ZIP_DIRECTORY_PREFIX
 from documents.zip_plugin import ZipArchivePlugin
 from paperless.config import AIConfig
 
@@ -66,6 +75,7 @@ except ImportError:
     llm_index_add_or_update_document = None
     llm_index_remove_document = None
 from paperless_ai.indexing import update_llm_index
+from paperless_ai.indexing import vector_store_file_exists
 
 if settings.AUDIT_LOG_ENABLED:
     from auditlog.models import LogEntry
@@ -147,12 +157,133 @@ def train_classifier(*, scheduled=True):
     task.save(update_fields=["status", "result", "date_done"])
 
 
-@shared_task(bind=True)
+def _progress_defaults(
+    input_doc: ConsumableDocument,
+    overrides: DocumentMetadataOverrides | None,
+) -> dict[str, object]:
+    """What every progress message about this file carries."""
+    return {
+        "owner_id": overrides.owner_id if overrides else None,
+        "batch_id": input_doc.batch.id if input_doc.batch else None,
+    }
+
+
+@contextmanager
+def _finishing(
+    input_doc: ConsumableDocument,
+    status_mgr: ProgressManager,
+    task_id: str,
+):
+    """
+    Whichever way the file ends: counts it towards the progress of its archive
+    or folder and removes the directory it was waiting in.
+    """
+    failed, last = True, False
+    try:
+        yield
+        failed = False
+    finally:
+        if input_doc.batch:
+            last = batches.finish_member(
+                status_mgr,
+                input_doc.batch,
+                task_id,
+                failed=failed,
+            )
+        # Only empty ones: a file that could not be consumed is kept.
+        directory = input_doc.original_file.parent
+        with suppress(OSError):
+            if directory.parent == settings.SCRATCH_DIR.resolve():
+                directory.rmdir()
+            elif directory.parent.name.startswith(ZIP_DIRECTORY_PREFIX):
+                directory.rmdir()
+                if last:
+                    directory.parent.rmdir()
+
+
+class ConsumeRequest(Request):
+    """
+    Reports files whose process was killed: over the time limit, or out of
+    memory. The process can't report that itself, and Celery only notes it in
+    its own result table, so the file would look "in progress" forever.
+
+    Runs in the worker's main process.
+    """
+
+    def on_timeout(self, soft, timeout):
+        super().on_timeout(soft, timeout)
+        if not soft:
+            self._report_killed(
+                f"Processing took longer than the limit of {timeout} seconds "
+                "(PAPERLESS_WORKER_TIMEOUT) and was stopped.",
+                "processing_timeout",
+            )
+
+    def on_failure(self, exc_info, send_failed_event=True, return_ok=False):  # noqa: FBT002
+        super().on_failure(exc_info, send_failed_event, return_ok)
+        # billiard wraps the exception to carry its traceback along.
+        exception = getattr(exc_info.exception, "exc", exc_info.exception)
+        if isinstance(exception, WorkerLostError):
+            self._report_killed(
+                "Processing was stopped by the system, possibly because the "
+                "server ran out of memory.",
+                "processing_killed",
+            )
+
+    def _report_killed(self, reason: str, message_key: str) -> None:
+        try:
+            input_doc = self.args[0]
+            overrides = self.args[1] if len(self.args) > 1 else None
+            filename = (
+                overrides.filename if overrides else None
+            ) or input_doc.original_file.name
+            logger.error(f"{filename}: {reason}")
+            PaperlessTask.objects.filter(task_id=self.id).update(
+                status=states.FAILURE,
+                result=f"{filename}: {reason}",
+                date_done=timezone.now(),
+            )
+            with ProgressManager(
+                filename,
+                self.id,
+                _progress_defaults(input_doc, overrides),
+            ) as status_mgr:
+                status_mgr.send_progress(
+                    ProgressStatusOptions.FAILED,
+                    message_key,
+                    100,
+                    100,
+                )
+                if input_doc.batch:
+                    batches.finish_member(
+                        status_mgr,
+                        input_doc.batch,
+                        self.id,
+                        failed=True,
+                    )
+        except Exception:  # pragma: no cover
+            # Must not take the worker's main process down.
+            logger.exception("Reporting a killed consume task failed")
+
+
+class ConsumeTask(Task):
+    Request = ConsumeRequest
+
+
+# Acknowledged when done: a worker then reserves no file while all of its slots
+# are busy, and a small one is not held up behind the books it is reading. Should
+# the message be delivered again, claim() drops it.
+@shared_task(bind=True, base=ConsumeTask, acks_late=True)
 def consume_file(
     self: Task,
     input_doc: ConsumableDocument,
     overrides: DocumentMetadataOverrides | None = None,
 ):
+    if not upload_queue.claim(self.request.id):
+        # Cancelled while it waited, or already run from another queue.
+        logger.info(f"Skipping {input_doc.original_file.name}: no longer wanted")
+        raise Ignore
+
     # Default no overrides
     if overrides is None:
         overrides = DocumentMetadataOverrides()
@@ -170,7 +301,10 @@ def consume_file(
         ProgressManager(
             overrides.filename or input_doc.original_file.name,
             self.request.id,
+            _progress_defaults(input_doc, overrides),
         ) as status_mgr,
+        _finishing(input_doc, status_mgr, self.request.id),
+        upload_queue.stop_when_cancelled(self.request.id),
         TemporaryDirectory(dir=settings.SCRATCH_DIR) as tmp_dir,
     ):
         tmp_dir = Path(tmp_dir)
@@ -205,6 +339,17 @@ def consume_file(
             except StopConsumeTaskError as e:
                 logger.info(f"{plugin_name} requested task exit: {e.message}")
                 return e.message
+
+            except upload_queue.ConsumeCancelledError:
+                logger.info(f"{input_doc.original_file.name} was cancelled")
+                upload_queue.finish_cancelled(self.request.id, input_doc)
+                status_mgr.send_progress(
+                    ProgressStatusOptions.FAILED,
+                    upload_queue.CANCELLED,
+                    100,
+                    100,
+                )
+                raise Ignore from None
 
             except Exception as e:
                 logger.exception(f"{plugin_name} failed: {e}")
@@ -273,7 +418,11 @@ def update_document_content_maybe_archive_file(document_id):
 
     mime_type = document.mime_type
 
-    parser_class: type[DocumentParser] = get_parser_class_for_mime_type(mime_type)
+    parser_class: type[DocumentParser] | None = choose_parser(
+        mime_type,
+        document.source_path,
+        document.original_filename,
+    )
 
     if not parser_class:
         logger.error(
@@ -627,6 +776,13 @@ def llmindex_index(
 
 @shared_task
 def update_document_in_llm_index(document):
+    if not vector_store_file_exists():
+        # The first document since the AI was set up: build the index now. It
+        # covers every document, this one included. Until then the nightly task
+        # would have been the first to do it, with no answers from the archive.
+        if cache.add("llm-index-first-build", 1, 3600):
+            llmindex_index(scheduled=False, auto=True)
+        return
     llm_index_add_or_update_document(document)
 
 

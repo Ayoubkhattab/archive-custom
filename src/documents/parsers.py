@@ -339,6 +339,11 @@ class ParseError(Exception):
     pass
 
 
+# Why a file was stored without text; the web UI translates these.
+DAMAGED = "damaged"
+PROTECTED = "protected"
+
+
 class DocumentParser(LoggingMixin):
     """
     Subclass this to make your own parser.  Have a look at
@@ -359,12 +364,21 @@ class DocumentParser(LoggingMixin):
 
         self.archive_path = None
         self.text = None
+        # Set when the file is accepted although its text cannot be read.
+        self.unreadable_reason: str | None = None
         self.date: datetime.datetime | None = None
         self.progress_callback = progress_callback
 
-    def progress(self, current_progress, max_progress):
+    def progress(self, current_progress, max_progress, detail: dict | None = None):
+        """
+        `detail` describes the current step for the web UI, e.g.
+        {"stage": "ocr", "current": 12, "total": 300}.
+        """
         if self.progress_callback:
-            self.progress_callback(current_progress, max_progress)
+            if detail is None:
+                self.progress_callback(current_progress, max_progress)
+            else:
+                self.progress_callback(current_progress, max_progress, detail)
 
     def get_settings(self):  # pragma: no cover
         """

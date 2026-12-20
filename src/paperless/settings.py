@@ -16,6 +16,12 @@ from compression_middleware.middleware import CompressionMiddleware
 from dateparser.languages.loader import LocaleDataLoader
 from django.utils.translation import gettext_lazy as _
 from dotenv import load_dotenv
+from kombu import Exchange
+from kombu import Queue
+
+from paperless.worker_sizing import auto_task_workers
+from paperless.worker_sizing import auto_threads_per_worker
+from paperless.worker_sizing import total_memory_gb
 
 logger = logging.getLogger("paperless.settings")
 
@@ -987,15 +993,20 @@ LOGGING = {
             "style": "{",
         },
     },
+    "filters": {
+        "routine_ocr": {"()": "paperless.log_filters.RoutineOcrMessages"},
+    },
     "handlers": {
         "console": {
             "level": "DEBUG" if DEBUG else "INFO",
             "class": "logging.StreamHandler",
             "formatter": "verbose",
+            "filters": ["routine_ocr"],
         },
         "file_paperless": {
             "class": "concurrent_log_handler.ConcurrentRotatingFileHandler",
             "formatter": "verbose",
+            "filters": ["routine_ocr"],
             "filename": LOGGING_DIR / "paperless.log",
             "maxBytes": LOGROTATE_MAX_SIZE,
             "backupCount": LOGROTATE_MAX_BACKUPS,
@@ -1042,20 +1053,45 @@ CELERY_BROKER_URL = _CELERY_REDIS_URL
 CELERY_TIMEZONE = TIME_ZONE
 
 CELERY_WORKER_HIJACK_ROOT_LOGGER = False
-CELERY_WORKER_CONCURRENCY: Final[int] = __get_int("PAPERLESS_TASK_WORKERS", 1)
+# "auto" picks a number from the server's cores and memory (worker_sizing.py).
+_TASK_WORKERS_AUTO: Final[bool] = os.getenv("PAPERLESS_TASK_WORKERS") in ("", "auto")
+CELERY_WORKER_CONCURRENCY: Final[int] = (
+    auto_task_workers(multiprocessing.cpu_count(), total_memory_gb())
+    if _TASK_WORKERS_AUTO
+    else __get_int("PAPERLESS_TASK_WORKERS", 1)
+)
 TASK_WORKERS = CELERY_WORKER_CONCURRENCY
 CELERY_WORKER_MAX_TASKS_PER_CHILD = 1
+# Documents take minutes, so a worker reserves only what it is about to start.
+CELERY_WORKER_PREFETCH_MULTIPLIER = 1
 CELERY_WORKER_SEND_TASK_EVENTS = True
 CELERY_TASK_SEND_SENT_EVENT = True
 CELERY_SEND_TASK_SENT_EVENT = True
 CELERY_BROKER_CONNECTION_RETRY = True
 CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
-CELERY_BROKER_TRANSPORT_OPTIONS = {
-    "global_keyprefix": _REDIS_KEY_PREFIX,
-}
+
+# The queues, in the order workers serve them (documents/routing.py). A worker
+# started without "-Q" serves them all.
+CELERY_TASK_QUEUES = [
+    Queue(name, Exchange(name, type="direct"), routing_key=name)
+    for name in ("urgent", "fast", "celery", "index")
+]
+CELERY_TASK_ROUTES = ["documents.routing.route"]
 
 CELERY_TASK_TRACK_STARTED = True
-CELERY_TASK_TIME_LIMIT: Final[int] = __get_int("PAPERLESS_WORKER_TIMEOUT", 1800)
+# A task still running after this many seconds is killed. OCR of a scanned book
+# of several hundred pages takes well over half an hour on a busy server.
+CELERY_TASK_TIME_LIMIT: Final[int] = __get_int("PAPERLESS_WORKER_TIMEOUT", 6 * 3600)
+
+CELERY_BROKER_TRANSPORT_OPTIONS = {
+    "global_keyprefix": _REDIS_KEY_PREFIX,
+    # Redis hands a task reserved for longer than this (default: 1 hour) to a
+    # worker again. One waiting behind long documents would be consumed twice,
+    # and the second run fails because the file is gone.
+    "visibility_timeout": max(24 * 3600, 2 * CELERY_TASK_TIME_LIMIT),
+    # Serve the queues in their order instead of taking turns.
+    "queue_order_strategy": "priority",
+}
 
 CELERY_RESULT_EXTENDED = True
 CELERY_RESULT_BACKEND = "django-db"
@@ -1152,9 +1188,14 @@ def default_threads_per_worker(task_workers) -> int:
         return 1
 
 
-THREADS_PER_WORKER = os.getenv(
-    "PAPERLESS_THREADS_PER_WORKER",
-    default_threads_per_worker(CELERY_WORKER_CONCURRENCY),
+THREADS_PER_WORKER = int(os.getenv("PAPERLESS_THREADS_PER_WORKER") or 0) or (
+    auto_threads_per_worker(
+        multiprocessing.cpu_count(),
+        CELERY_WORKER_CONCURRENCY,
+        total_memory_gb(),
+    )
+    if _TASK_WORKERS_AUTO
+    else default_threads_per_worker(CELERY_WORKER_CONCURRENCY)
 )
 
 ###############################################################################
@@ -1183,6 +1224,17 @@ CONSUMER_DELETE_DUPLICATES = __get_boolean("PAPERLESS_CONSUMER_DELETE_DUPLICATES
 # documents, without extracted text, instead of being refused.
 CONSUMER_STORE_UNSUPPORTED: Final[bool] = __get_boolean(
     "PAPERLESS_CONSUMER_STORE_UNSUPPORTED",
+    "YES",
+)
+
+# Classify a document by its file name and folders before looking at its text
+# (documents/filing.py).
+FILE_BY_PLACE: Final[bool] = __get_boolean("PAPERLESS_FILE_BY_PLACE", "YES")
+
+# A file its parser fails on (damaged, protected by a password...) is stored too,
+# without text. When only a service was unavailable it still fails, to be retried.
+CONSUMER_STORE_UNREADABLE: Final[bool] = __get_boolean(
+    "PAPERLESS_CONSUMER_STORE_UNREADABLE",
     "YES",
 )
 
@@ -1332,6 +1384,18 @@ OCR_COLOR_CONVERSION_STRATEGY = os.getenv(
 )
 
 OCR_USER_ARGS = os.getenv("PAPERLESS_OCR_USER_ARGS")
+
+# OCRmyPDF's recompression of the archive file (0 = off, 1 = lossless, 2 and 3 =
+# lossy). On scans it saves about 1% and takes as long as a third of the OCR.
+OCR_OPTIMIZE: Final[int] = __get_int("PAPERLESS_OCR_OPTIMIZE", 0)
+
+# Take the text of a PDF that has one on every page as it is, without running
+# OCRmyPDF over it. It then gets no PDF/A copy; the original is shown instead.
+OCR_SKIP_TEXT_PDF: Final[bool] = __get_boolean("PAPERLESS_OCR_SKIP_TEXT_PDF", "NO")
+
+# Seconds Tesseract may spend on one page. A page over the limit is stored
+# without text, so this is generous (OCRmyPDF's default is 180).
+OCR_PAGE_TIMEOUT: Final[int] = __get_int("PAPERLESS_OCR_PAGE_TIMEOUT", 300)
 
 # Minimum resolution pages are rasterised at for OCR (ocrmypdf --oversample).
 # Empty or 0 disables it.

@@ -24,6 +24,7 @@ from django.dispatch import receiver
 from django.utils import timezone
 from filelock import FileLock
 
+from documents import filing
 from documents import matching
 from documents.caching import clear_document_caches
 from documents.caching import invalidate_llm_suggestions_cache
@@ -32,12 +33,15 @@ from documents.file_handling import create_source_path_directory
 from documents.file_handling import delete_empty_directories
 from documents.file_handling import generate_filename
 from documents.file_handling import generate_unique_filename
+from documents.models import Correspondent
 from documents.models import CustomField
 from documents.models import CustomFieldInstance
 from documents.models import Document
+from documents.models import DocumentType
 from documents.models import MatchingModel
 from documents.models import PaperlessTask
 from documents.models import SavedView
+from documents.models import StoragePath
 from documents.models import Tag
 from documents.models import UiSettings
 from documents.models import Workflow
@@ -117,9 +121,15 @@ def set_correspondent(
     potential_correspondents = matching.match_correspondents(document, classifier)
 
     potential_count = len(potential_correspondents)
-    selected = potential_correspondents[0] if potential_correspondents else None
+    selected = filing.by_place(document, Correspondent)
+    if selected:
+        potential_count = 1
+    elif potential_count == 1:
+        selected = potential_correspondents[0]
+    elif potential_count > 1 and use_first:
+        selected = filing.by_opening(document, potential_correspondents)
     if potential_count > 1:
-        if use_first:
+        if selected:
             logger.debug(
                 f"Detected {potential_count} potential correspondents, "
                 f"so we've opted for {selected}",
@@ -173,10 +183,16 @@ def set_document_type(
     potential_document_type = matching.match_document_types(document, classifier)
 
     potential_count = len(potential_document_type)
-    selected = potential_document_type[0] if potential_document_type else None
+    selected = filing.by_place(document, DocumentType)
+    if selected:
+        potential_count = 1
+    elif potential_count == 1:
+        selected = potential_document_type[0]
+    elif potential_count > 1 and use_first:
+        selected = filing.by_opening(document, potential_document_type)
 
     if potential_count > 1:
-        if use_first:
+        if selected:
             logger.info(
                 f"Detected {potential_count} potential document types, "
                 f"so we've opted for {selected}",
@@ -232,7 +248,10 @@ def set_tags(
 
     current_tags = set(document.tags.all())
 
-    matched_tags = matching.match_tags(document, classifier)
+    matched_tags = [
+        *matching.match_tags(document, classifier),
+        *filing.tags_by_place(document),
+    ]
 
     relevant_tags = set(matched_tags) - current_tags
 
@@ -289,10 +308,20 @@ def set_storage_path(
     )
 
     potential_count = len(potential_storage_path)
-    selected = potential_storage_path[0] if potential_storage_path else None
+    selected = filing.by_place(
+        document,
+        StoragePath,
+        hints=[document.document_type.name] if document.document_type else [],
+    )
+    if selected:
+        potential_count = 1
+    elif potential_count == 1:
+        selected = potential_storage_path[0]
+    elif potential_count > 1 and use_first:
+        selected = filing.by_opening(document, potential_storage_path)
 
     if potential_count > 1:
-        if use_first:
+        if selected:
             logger.info(
                 f"Detected {potential_count} potential storage paths, "
                 f"so we've opted for {selected}",
@@ -864,7 +893,22 @@ def before_task_publish_handler(sender=None, headers=None, body=None, **kwargs):
         task_file_name = input_doc.original_file.name
         user_id = overrides.owner_id if overrides else None
 
+        if PaperlessTask.objects.filter(task_id=headers["id"]).exists():
+            # Queued again: retried, or moved to the front.
+            return
+
+        from documents.upload_queue import dump_arguments
+
+        try:
+            file_size = input_doc.original_file.stat().st_size
+        except OSError:
+            file_size = None
+
         PaperlessTask.objects.create(
+            arguments=dump_arguments(input_doc, overrides),
+            queue=kwargs.get("routing_key"),
+            file_size=file_size,
+            batch_id=input_doc.batch.id if input_doc.batch else None,
             type=PaperlessTask.TaskType.AUTO,
             task_id=headers["id"],
             status=states.PENDING,
@@ -893,12 +937,12 @@ def task_prerun_handler(sender=None, task_id=None, task=None, **kwargs):
     """
     try:
         close_old_connections()
-        task_instance = PaperlessTask.objects.filter(task_id=task_id).first()
-
-        if task_instance is not None:
-            task_instance.status = states.STARTED
-            task_instance.date_started = timezone.now()
-            task_instance.save()
+        # Not a file that was cancelled or already ran, see upload_queue.claim().
+        PaperlessTask.objects.filter(
+            task_id=task_id,
+            claimed=False,
+            status=states.PENDING,
+        ).update(status=states.STARTED, date_started=timezone.now())
     except Exception:  # pragma: no cover
         # Don't let an exception in the signal handlers prevent
         # a document from being consumed.
@@ -919,6 +963,9 @@ def task_postrun_handler(
 
     https://docs.celeryq.dev/en/stable/userguide/signals.html#task-postrun
     """
+    if state == states.IGNORED:
+        # Nothing ran, or the task has recorded its outcome itself.
+        return
     try:
         close_old_connections()
         task_instance = PaperlessTask.objects.filter(task_id=task_id).first()

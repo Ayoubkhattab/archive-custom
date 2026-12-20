@@ -1,0 +1,104 @@
+"""
+Which Celery queue a task waits in.
+
+Reading a scanned book takes minutes, storing a text file less than a second.
+In one queue the small file waits for every book uploaded before it, so files
+that need no text recognition have a queue of their own:
+
+    urgent  files a user moved to the front
+    fast    everything that is read without text recognition
+    celery  scans and images (and all other tasks; Celery's default queue)
+    index   the AI index, one task at a time: each one rewrites the index files
+
+A worker started without "-Q" serves all of them, in this order.
+"""
+
+from __future__ import annotations
+
+import logging
+import subprocess
+from typing import TYPE_CHECKING
+
+from django.conf import settings
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from documents.data_models import ConsumableDocument
+
+logger = logging.getLogger("paperless.tasks")
+
+URGENT = "urgent"
+FAST = "fast"
+OCR = "celery"
+INDEX = "index"
+QUEUES = (URGENT, FAST, OCR, INDEX)
+
+CONSUME_TASK = "documents.tasks.consume_file"
+_INDEX_TASKS = frozenset(
+    {
+        "documents.tasks.llmindex_index",
+        "documents.tasks.update_document_in_llm_index",
+        "documents.tasks.remove_document_from_llm_index",
+    },
+)
+
+# Fewer characters than this is a page number or a stamp, not a page's text.
+MIN_PAGE_TEXT = 20
+
+
+def route(name, args, kwargs, options, task=None, **kw) -> dict | None:
+    """Celery's router, see CELERY_TASK_ROUTES."""
+    if name in _INDEX_TASKS:
+        return {"queue": INDEX}
+    if name == CONSUME_TASK and args:
+        return {"queue": queue_for(args[0])}
+    return None
+
+
+def queue_for(input_doc: ConsumableDocument) -> str:
+    try:
+        if needs_ocr(input_doc.original_file, input_doc.mime_type):
+            return OCR
+    except Exception as e:
+        # Only a guess about the time it takes: never a reason not to queue it.
+        logger.debug(f"Could not look into {input_doc.original_file}: {e}")
+        return OCR
+    return FAST
+
+
+def needs_ocr(path: Path, mime_type: str | None) -> bool:
+    """
+    Whether the file will need text recognition, from a quick look at it. The
+    parser checks every page before it skips the recognition.
+    """
+    if mime_type is None:
+        return True
+    if mime_type.startswith("image/"):
+        return True
+    if mime_type != "application/pdf":
+        return False
+    return not (settings.OCR_SKIP_TEXT_PDF and _sampled_pages_have_text(path))
+
+
+def _sampled_pages_have_text(path: Path) -> bool:
+    import pikepdf
+
+    try:
+        with pikepdf.open(path) as pdf:
+            count = len(pdf.pages)
+    except (pikepdf.PdfError, pikepdf.PasswordError):
+        # Damaged or protected by a password: nothing to recognize.
+        return True
+    for page in sorted({1, 2, (count + 1) // 2, count}):
+        if not 1 <= page <= count:
+            continue
+        text = subprocess.run(
+            ["pdftotext", "-q", "-f", str(page), "-l", str(page), str(path), "-"],
+            capture_output=True,
+            timeout=10,
+            check=True,
+        ).stdout
+        if len(text.split()) == 0 or len(text.strip()) < MIN_PAGE_TEXT:
+            return False
+    return count > 0

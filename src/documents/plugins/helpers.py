@@ -60,10 +60,22 @@ class BaseStatusManager:
 
 
 class ProgressManager(BaseStatusManager):
-    def __init__(self, filename: str | None = None, task_id: str | None = None) -> None:
+    def __init__(
+        self,
+        filename: str | None = None,
+        task_id: str | None = None,
+        defaults: dict[str, object] | None = None,
+    ) -> None:
+        """
+        `defaults` goes into every message, e.g. the owner: without one, only
+        administrators are shown the message.
+        """
         super().__init__()
         self.filename = filename
         self.task_id = task_id
+        self.defaults = defaults or {}
+        # Why the file failed. The first message is the one meant for users.
+        self.failure: str | None = None
 
     def send_progress(
         self,
@@ -73,6 +85,10 @@ class ProgressManager(BaseStatusManager):
         max_progress: int,
         extra_args: dict[str, str | int | None] | None = None,
     ) -> None:
+        if status == ProgressStatusOptions.FAILED and self.failure is None:
+            # str() of a ConsumerStatusShortMessage is its Python name.
+            self.failure = str(getattr(message, "value", message))
+
         payload = {
             "type": "status_update",
             "data": {
@@ -82,6 +98,7 @@ class ProgressManager(BaseStatusManager):
                 "max_progress": max_progress,
                 "status": status,
                 "message": message,
+                **self.defaults,
             },
         }
         if extra_args is not None:

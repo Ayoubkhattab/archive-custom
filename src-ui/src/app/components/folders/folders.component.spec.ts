@@ -143,8 +143,34 @@ describe('FoldersComponent', () => {
   it('should delete after confirming and go to the parent', async () => {
     dialog.confirm.mockResolvedValue(true)
     await component.deleteFolder(component.current)
+    // What it deletes: 2 documents, and the subfolder "old".
+    const { message } = dialog.confirm.mock.calls[0][0]
+    expect(message).toContain('المستندات: 2')
+    expect(message).toContain('المجلدات الفرعية: 1')
     expect(folderService.delete).toHaveBeenCalledWith(2)
     expect(router.navigate).toHaveBeenCalledWith(['/folders', 1])
+    expect(component.deleting).toBeFalsy()
+  })
+
+  it('should confirm with the current number of documents', async () => {
+    // Files were processed into it after the page was loaded.
+    folderService.list.mockReturnValue(
+      of(folders.map((f) => (f.id === 3 ? { ...f, document_count: 5 } : f)))
+    )
+    dialog.confirm.mockResolvedValue(false)
+    await component.deleteFolder(component.current)
+    expect(dialog.confirm.mock.calls[0][0].message).toContain('المستندات: 7')
+    expect(folderService.delete).not.toHaveBeenCalled()
+  })
+
+  it('should say that nothing was deleted when documents are protected', async () => {
+    dialog.confirm.mockResolvedValue(true)
+    folderService.delete.mockReturnValue(
+      throwError(() => ({ status: 403, error: { undeletable_documents: '3' } }))
+    )
+    await component.deleteFolder(component.current)
+    expect(toast.showError.mock.calls[0][0]).toContain('3')
+    expect(component.deleting).toBeFalsy()
   })
 
   it('should show the reason a change was refused', async () => {

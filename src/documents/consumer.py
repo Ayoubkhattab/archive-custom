@@ -1,14 +1,18 @@
 import datetime
+import errno
 import os
 import shutil
 import tempfile
+from contextlib import suppress
 from enum import Enum
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+import httpx
 import magic
 from django.conf import settings
 from django.contrib.auth.models import User
+from django.db import DatabaseError
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
@@ -20,6 +24,7 @@ from documents.data_models import ConsumableDocument
 from documents.data_models import DocumentMetadataOverrides
 from documents.file_handling import create_source_path_directory
 from documents.file_handling import generate_unique_filename
+from documents.folders import hold_folder
 from documents.generic_parser import GenericDocumentParser
 from documents.loggers import LoggingMixin
 from documents.models import Correspondent
@@ -31,9 +36,10 @@ from documents.models import Folder
 from documents.models import StoragePath
 from documents.models import Tag
 from documents.models import WorkflowTrigger
+from documents.parser_choice import choose_parser
+from documents.parsers import DAMAGED
 from documents.parsers import DocumentParser
 from documents.parsers import ParseError
-from documents.parsers import get_parser_class_for_mime_type
 from documents.parsers import parse_date
 from documents.permissions import set_permissions_for_object
 from documents.plugins.base import AlwaysRunPluginMixin
@@ -46,9 +52,12 @@ from documents.signals import document_consumption_finished
 from documents.signals import document_consumption_started
 from documents.signals.handlers import run_workflows
 from documents.templating.workflows import parse_w_workflow_placeholders
+from documents.upload_queue import ConsumeCancelledError
+from documents.upload_queue import raise_if_cancelled
 from documents.utils import copy_basic_file_stats
 from documents.utils import copy_file_with_basic_stats
 from documents.utils import file_md5
+from documents.utils import fit_filename
 from documents.utils import run_subprocess
 from paperless_mail.parsers import MailDocumentParser
 
@@ -80,6 +89,35 @@ class ConsumerError(Exception):
     pass
 
 
+# In the result of a task, followed by why the file could not be read.
+STORED_WITHOUT_TEXT = "Stored without text"
+
+
+def can_store_unread(error: Exception, parser: DocumentParser) -> bool:
+    """
+    Whether the fault is the file's. If a service or the server was the cause,
+    reading it again later may work, so the file fails and can be retried.
+    """
+    if not settings.CONSUMER_STORE_UNREADABLE or isinstance(
+        parser,
+        GenericDocumentParser,
+    ):
+        return False
+    cause: BaseException | None = error
+    while cause is not None:
+        if isinstance(
+            cause,
+            httpx.TransportError | ConnectionError | MemoryError | DatabaseError,
+        ) or (isinstance(cause, OSError) and cause.errno == errno.ENOSPC):
+            return False
+        cause = cause.__cause__ or cause.__context__
+    return True
+
+
+class FolderDeletedError(Exception):
+    """The folder the file was uploaded to no longer exists."""
+
+
 class ConsumerStatusShortMessage(str, Enum):
     DOCUMENT_ALREADY_EXISTS = "document_already_exists"
     DOCUMENT_ALREADY_EXISTS_IN_TRASH = "document_already_exists_in_trash"
@@ -97,6 +135,7 @@ class ConsumerStatusShortMessage(str, Enum):
     GENERATING_THUMBNAIL = "generating_thumbnail"
     PARSE_DATE = "parse_date"
     SAVE_DOCUMENT = "save_document"
+    FOLDER_DELETED = "folder_deleted"
     FINISHED = "finished"
     FAILED = "failed"
 
@@ -123,7 +162,11 @@ class ConsumerPluginMixin:
         status: ProgressStatusOptions,
         message: ConsumerStatusShortMessage | str | None = None,
         document_id=None,
+        detail: dict | None = None,
     ):  # pragma: no cover
+        if status in (ProgressStatusOptions.STARTED, ProgressStatusOptions.WORKING):
+            # Every step and every recognized page passes here.
+            raise_if_cancelled(self.task_id)
         self.status_mgr.send_progress(
             status,
             message,
@@ -131,6 +174,7 @@ class ConsumerPluginMixin:
             max_progress,
             extra_args={
                 "document_id": document_id,
+                "detail": detail,
                 "owner_id": self.metadata.owner_id if self.metadata.owner_id else None,
                 "users_can_view": (self.metadata.view_users or [])
                 + (self.metadata.change_users or []),
@@ -297,7 +341,7 @@ class ConsumerPlugin(
                 prefix="paperless-ngx",
                 dir=settings.SCRATCH_DIR,
             )
-            self.working_copy = Path(tempdir.name) / Path(self.filename)
+            self.working_copy = Path(tempdir.name) / fit_filename(self.filename)
             copy_file_with_basic_stats(self.input_doc.original_file, self.working_copy)
             self.unmodified_original = None
 
@@ -329,7 +373,7 @@ class ConsumerPlugin(
                     self.log.debug(f"Detected mime type after qpdf: {mime_type}")
                     # Save the original file for later
                     self.unmodified_original = (
-                        Path(tempdir.name) / Path("uo") / Path(self.filename)
+                        Path(tempdir.name) / "uo" / fit_filename(self.filename)
                     )
                     self.unmodified_original.parent.mkdir(exist_ok=True)
                     copy_file_with_basic_stats(
@@ -340,16 +384,17 @@ class ConsumerPlugin(
                     self.log.error(f"Error attempting to clean PDF: {e}")
 
             # Based on the mime type, get the parser for that type
-            parser_class: type[DocumentParser] | None = get_parser_class_for_mime_type(
+            parser_class: type[DocumentParser] | None = choose_parser(
                 mime_type,
+                self.working_copy,
+                self.filename,
             )
-            if not parser_class and settings.CONSUMER_STORE_UNSUPPORTED:
+            if parser_class is GenericDocumentParser:
                 # Kept as a file without text: still downloadable, searchable
                 # by its title and metadata, and filed like any document.
                 self.log.info(
                     f"No parser reads {mime_type}; storing {self.filename} without text",
                 )
-                parser_class = GenericDocumentParser
             if not parser_class:
                 tempdir.cleanup()
                 self._fail(
@@ -371,10 +416,20 @@ class ConsumerPlugin(
                 tempdir.cleanup()
             raise
 
-        def progress_callback(current_progress, max_progress):  # pragma: no cover
-            # recalculate progress to be within 20 and 80
-            p = int((current_progress / max_progress) * 50 + 20)
-            self._send_progress(p, 100, ProgressStatusOptions.WORKING)
+        def progress_callback(
+            current_progress,
+            max_progress,
+            detail=None,
+        ):  # pragma: no cover
+            # Parsing is nearly all of the work: it fills the bar from 5 to 90.
+            p = int((current_progress / max_progress) * 85 + 5)
+            self._send_progress(
+                p,
+                100,
+                ProgressStatusOptions.WORKING,
+                ConsumerStatusShortMessage.PARSING_DOCUMENT,
+                detail=detail,
+            )
 
         # This doesn't parse the document yet, but gives us a parser.
 
@@ -385,17 +440,9 @@ class ConsumerPlugin(
 
         self.log.debug(f"Parser: {type(document_parser).__name__}")
 
-        # Parse the document. This may take some time.
-
-        text = None
-        date = None
-        thumbnail = None
-        archive_path = None
-        page_count = None
-
-        try:
+        def read_document():
             self._send_progress(
-                20,
+                5,
                 100,
                 ProgressStatusOptions.WORKING,
                 ConsumerStatusShortMessage.PARSING_DOCUMENT,
@@ -416,7 +463,7 @@ class ConsumerPlugin(
 
             self.log.debug(f"Generating thumbnail for {self.filename}...")
             self._send_progress(
-                70,
+                90,
                 100,
                 ProgressStatusOptions.WORKING,
                 ConsumerStatusShortMessage.GENERATING_THUMBNAIL,
@@ -431,7 +478,7 @@ class ConsumerPlugin(
             date = document_parser.get_date()
             if date is None:
                 self._send_progress(
-                    90,
+                    93,
                     100,
                     ProgressStatusOptions.WORKING,
                     ConsumerStatusShortMessage.PARSE_DATE,
@@ -439,7 +486,43 @@ class ConsumerPlugin(
                 date = parse_date(self.filename, text)
             archive_path = document_parser.get_archive_path()
             page_count = document_parser.get_page_count(self.working_copy, mime_type)
+            # The last point at which the user can still cancel it.
+            raise_if_cancelled(self.task_id)
+            return text, date, thumbnail, archive_path, page_count
 
+        # Parse the document. This may take some time.
+
+        unreadable: str | None = None
+        try:
+            try:
+                parsed = read_document()
+            except Exception as e:
+                # Parsers wrap whatever is raised while they report progress.
+                raise_if_cancelled(self.task_id)
+                if not can_store_unread(e, document_parser):
+                    raise
+                # Damaged or protected: the file itself is still worth keeping.
+                unreadable = DAMAGED
+                self.log.warning(
+                    f"Storing {self.filename} without text, as it could not be "
+                    f"read: {e}",
+                    exc_info=True,
+                )
+                document_parser.cleanup()
+                document_parser = GenericDocumentParser(
+                    self.logging_group,
+                    progress_callback=progress_callback,
+                )
+                parsed = read_document()
+            text, date, thumbnail, archive_path, page_count = parsed
+            if not text:
+                # The parser got by without reading it, and says why.
+                unreadable = unreadable or document_parser.unreadable_reason
+
+        except ConsumeCancelledError:
+            document_parser.cleanup()
+            tempdir.cleanup()
+            raise
         except ParseError as e:
             document_parser.cleanup()
             if tempdir:
@@ -469,16 +552,21 @@ class ConsumerPlugin(
 
         classifier = load_classifier()
 
-        self._send_progress(
-            95,
-            100,
+        self.status_mgr.send_progress(
             ProgressStatusOptions.WORKING,
             ConsumerStatusShortMessage.SAVE_DOCUMENT,
+            95,
+            100,
         )
         # now that everything is done, we can start to store the document
         # in the system. This will be a transaction and reasonably fast.
         try:
             with transaction.atomic():
+                if self.metadata.folder_id and not hold_folder(
+                    self.metadata.folder_id,
+                ):
+                    raise FolderDeletedError
+
                 # store the document.
                 document = self._store(
                     text=text,
@@ -556,10 +644,21 @@ class ConsumerPlugin(
                     / f"._{Path(self.input_doc.original_file).name}"
                 )
 
-                if Path(shadow_file).is_file():
-                    self.log.debug(f"Deleting shadow file {shadow_file}")
-                    Path(shadow_file).unlink()
+                # An OSError: the prefix makes the name too long, so there is no
+                # such file.
+                with suppress(OSError):
+                    if shadow_file.is_file():
+                        self.log.debug(f"Deleting shadow file {shadow_file}")
+                        shadow_file.unlink()
 
+        except FolderDeletedError as e:
+            # Deleted while the file was being read: it goes with its folder.
+            self.input_doc.original_file.unlink(missing_ok=True)
+            self._fail(
+                ConsumerStatusShortMessage.FOLDER_DELETED,
+                f"Not storing {self.filename}: its folder was deleted.",
+                exception=e,
+            )
         except Exception as e:
             self._fail(
                 str(e),
@@ -587,7 +686,10 @@ class ConsumerPlugin(
         # Return the most up to date fields
         document.refresh_from_db()
 
-        return f"Success. New document id {document.pk} created"
+        result = f"Success. New document id {document.pk} created"
+        if unreadable:
+            result += f". {STORED_WITHOUT_TEXT}: {unreadable}"
+        return result
 
     def _parse_title_placeholders(self, title: str) -> str:
         local_added = timezone.localtime(timezone.now())
@@ -704,12 +806,7 @@ class ConsumerPlugin(
             )
 
         if self.metadata.folder_id:
-            # The folder may have been deleted while the file waited in the
-            # queue (a ZIP queues all of its files at once); the document is
-            # then simply not in a folder.
-            document.folder = Folder.objects.filter(
-                pk=self.metadata.folder_id,
-            ).first()
+            document.folder_id = self.metadata.folder_id
 
         if self.metadata.asn is not None and not self.metadata.skip_asn:
             document.archive_serial_number = self.metadata.asn
@@ -788,6 +885,18 @@ class ConsumerPreflightPlugin(
             self._fail(
                 ConsumerStatusShortMessage.FILE_NOT_FOUND,
                 f"Cannot consume {self.input_doc.original_file}: File not found.",
+            )
+
+    def pre_check_folder(self):
+        """
+        Deleting a folder deletes its files, also those still waiting here
+        """
+        folder_id = self.metadata.folder_id
+        if folder_id and not Folder.objects.filter(pk=folder_id).exists():
+            self.input_doc.original_file.unlink(missing_ok=True)
+            self._fail(
+                ConsumerStatusShortMessage.FOLDER_DELETED,
+                f"Not consuming {self.filename}: its folder was deleted.",
             )
 
     def pre_check_duplicate(self):
@@ -869,6 +978,7 @@ class ConsumerPreflightPlugin(
         # Make sure that preconditions for consuming the file are met.
 
         self.pre_check_file_exists()
+        self.pre_check_folder()
         self.pre_check_duplicate()
         self.pre_check_directories()
         self.pre_check_asn_value()

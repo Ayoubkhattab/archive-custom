@@ -18,6 +18,38 @@ from documents.models import Tag
 
 logger = logging.getLogger("paperless.management.setup_document_structure")
 
+
+def _rule(english: str, arabic: str) -> str:
+    """
+    A regular expression for whole words. Arabic ones may carry the article and
+    a one-letter prefix (و، ب، ل...). Without the word boundaries "عقد"
+    (contract) is also found in "معقد" (complicated).
+    """
+    return rf"\b(?:{english}|[وفبلك]?(?:ال|لل)?(?:{arabic}))\b"
+
+
+# The rules of earlier versions, by entry. They found words inside other words
+# and missed the plurals folders are named with (فواتير، عقود، تقارير). An entry
+# still carrying one is given the current rule; one the user edited is not.
+FORMER_RULES = {
+    "Invoice / فاتورة": r"(?i)(invoice|فاتور[ةه]|bill|receipt|إيصال)",
+    "Contract / عقد": r"(?i)(contract|agreement|عقد|اتفاقي[ةه])",
+    "Letter / خطاب": r"(?i)(letter|correspondence|خطاب|مراسل[ةه])",
+    "Report / تقرير": r"(?i)(report|تقرير|analysis|تحليل)",
+    "HR Document / مستند موارد بشرية": r"(?i)(employee|salary|payroll|موظف|راتب|إجاز[ةه]|leave)",
+    "Legal Document / مستند قانوني": r"(?i)(legal|court|lawsuit|قانون|محكم[ةه]|دعو[ىي])",
+    "Government / حكومي": r"(?i)(government|ministry|وزار[ةه]|حكوم|هيئ[ةه])",
+    "Financial / مالي": r"(?i)(financial|statement|bank|بنك|مصرف|مالي[ةه]|كشف)",
+    "Ministry of Commerce / وزارة التجارة": r"(?i)(ministry.*commerce|وزار[ةه].*تجار)",
+    "ZATCA / هيئة الزكاة والضريبة": r"(?i)(zatca|زكا[ةه]|ضريب|gazt)",
+    "Bank / البنك": r"(?i)(bank|مصرف|بنك)",
+    "Ministry of Labor / وزارة العمل": r"(?i)(ministry.*labor|وزار[ةه].*عمل|وزار[ةه].*موارد)",
+    "GOSI / التأمينات الاجتماعية": r"(?i)(gosi|تأمينات|اجتماعي)",
+    "Invoices / الفواتير": r"(?i)(invoice|فاتور)",
+    "Contracts / العقود": r"(?i)(contract|عقد)",
+    "HR Documents / الموارد البشرية": r"(?i)(employee|salary|موظف|راتب)",
+}
+
 # =============================================================================
 # Data Definitions
 # =============================================================================
@@ -26,49 +58,58 @@ DOCUMENT_TYPES = [
     {
         "name": "Invoice / فاتورة",
         "matching_algorithm": MatchingModel.MATCH_REGEX,
-        "match": r"(?i)(invoice|فاتور[ةه]|bill|receipt|إيصال)",
+        "match": _rule("invoices?|bills?|receipts?", "فاتور[ةه]|فواتير|[إا]يصال(?:ات)?"),
         "is_insensitive": True,
     },
     {
         "name": "Contract / عقد",
         "matching_algorithm": MatchingModel.MATCH_REGEX,
-        "match": r"(?i)(contract|agreement|عقد|اتفاقي[ةه])",
+        "match": _rule("contracts?|agreements?", "عقد|عقود|اتفاقي(?:[ةه]|ات)"),
         "is_insensitive": True,
     },
     {
         "name": "Letter / خطاب",
         "matching_algorithm": MatchingModel.MATCH_REGEX,
-        "match": r"(?i)(letter|correspondence|خطاب|مراسل[ةه])",
+        "match": _rule("letters?|correspondence", "خطاب(?:ات)?|مراسل(?:[ةه]|ات)|رسائل"),
         "is_insensitive": True,
     },
     {
         "name": "Report / تقرير",
         "matching_algorithm": MatchingModel.MATCH_REGEX,
-        "match": r"(?i)(report|تقرير|analysis|تحليل)",
+        "match": _rule("reports?|analysis", "تقرير|تقارير|تحليل(?:ات)?"),
         "is_insensitive": True,
     },
     {
         "name": "HR Document / مستند موارد بشرية",
         "matching_algorithm": MatchingModel.MATCH_REGEX,
-        "match": r"(?i)(employee|salary|payroll|موظف|راتب|إجاز[ةه]|leave)",
+        "match": _rule(
+            "employees?|salary|salaries|payroll|leave request",
+            "موظف(?:ين|ون)?|راتب|رواتب|[إا]جاز(?:[ةه]|ات)|موارد بشري[ةه]",
+        ),
         "is_insensitive": True,
     },
     {
         "name": "Legal Document / مستند قانوني",
         "matching_algorithm": MatchingModel.MATCH_REGEX,
-        "match": r"(?i)(legal|court|lawsuit|قانون|محكم[ةه]|دعو[ىي])",
+        "match": _rule(
+            "legal|courts?|lawsuits?",
+            "قانون(?:ي|ي[ةه])?|قوانين|محكم[ةه]|محاكم|دعو[ىي]|دعاو[ىي]|قضايا",
+        ),
         "is_insensitive": True,
     },
     {
         "name": "Government / حكومي",
         "matching_algorithm": MatchingModel.MATCH_REGEX,
-        "match": r"(?i)(government|ministry|وزار[ةه]|حكوم|هيئ[ةه])",
+        "match": _rule("government|ministry", "وزار[ةه]|حكوم(?:[ةه]|ي|ي[ةه])|هيئ[ةه]"),
         "is_insensitive": True,
     },
     {
         "name": "Financial / مالي",
         "matching_algorithm": MatchingModel.MATCH_REGEX,
-        "match": r"(?i)(financial|statement|bank|بنك|مصرف|مالي[ةه]|كشف)",
+        "match": _rule(
+            "financial|bank statements?|banks?",
+            "بنك|بنوك|مصرف|مصارف|مالي[ةه]|كشف حساب|كشوف(?:ات)?",
+        ),
         "is_insensitive": True,
     },
 ]
@@ -128,31 +169,31 @@ CORRESPONDENTS = [
     {
         "name": "Ministry of Commerce / وزارة التجارة",
         "matching_algorithm": MatchingModel.MATCH_REGEX,
-        "match": r"(?i)(ministry.*commerce|وزار[ةه].*تجار)",
+        "match": _rule("ministry of commerce", "وزار[ةه] التجار[ةه]"),
         "is_insensitive": True,
     },
     {
         "name": "ZATCA / هيئة الزكاة والضريبة",
         "matching_algorithm": MatchingModel.MATCH_REGEX,
-        "match": r"(?i)(zatca|زكا[ةه]|ضريب|gazt)",
+        "match": _rule("zatca|gazt", "هيئ[ةه] الزكا[ةه]|زكا[ةه] والضريب[ةه]"),
         "is_insensitive": True,
     },
     {
         "name": "Bank / البنك",
         "matching_algorithm": MatchingModel.MATCH_REGEX,
-        "match": r"(?i)(bank|مصرف|بنك)",
+        "match": _rule("banks?", "بنك|بنوك|مصرف|مصارف"),
         "is_insensitive": True,
     },
     {
         "name": "Ministry of Labor / وزارة العمل",
         "matching_algorithm": MatchingModel.MATCH_REGEX,
-        "match": r"(?i)(ministry.*labor|وزار[ةه].*عمل|وزار[ةه].*موارد)",
+        "match": _rule("ministry of labou?r", "وزار[ةه] العمل|وزار[ةه] الموارد"),
         "is_insensitive": True,
     },
     {
         "name": "GOSI / التأمينات الاجتماعية",
         "matching_algorithm": MatchingModel.MATCH_REGEX,
-        "match": r"(?i)(gosi|تأمينات|اجتماعي)",
+        "match": _rule("gosi", "ت[أا]مينات الاجتماعي[ةه]|ت[أا]مينات"),
         "is_insensitive": True,
     },
 ]
@@ -168,21 +209,24 @@ STORAGE_PATHS = [
         "name": "Invoices / الفواتير",
         "path": "Invoices/{{ created_year }}/{{ created_month }}/{{ correspondent }}/{{ title }}",
         "matching_algorithm": MatchingModel.MATCH_REGEX,
-        "match": r"(?i)(invoice|فاتور)",
+        "match": _rule("invoices?", "فاتور[ةه]|فواتير"),
         "is_insensitive": True,
     },
     {
         "name": "Contracts / العقود",
         "path": "Contracts/{{ correspondent }}/{{ created_year }}/{{ title }}",
         "matching_algorithm": MatchingModel.MATCH_REGEX,
-        "match": r"(?i)(contract|عقد)",
+        "match": _rule("contracts?", "عقد|عقود"),
         "is_insensitive": True,
     },
     {
         "name": "HR Documents / الموارد البشرية",
         "path": "HR/{{ created_year }}/{{ title }}",
         "matching_algorithm": MatchingModel.MATCH_REGEX,
-        "match": r"(?i)(employee|salary|موظف|راتب)",
+        "match": _rule(
+            "employees?|salary|salaries",
+            "موظف(?:ين|ون)?|راتب|رواتب|موارد بشري[ةه]",
+        ),
         "is_insensitive": True,
     },
     {
@@ -289,6 +333,9 @@ class Command(BaseCommand):
         else:
             to_run = [(component, components[component])]
 
+        if not dry_run:
+            self._update_former_rules()
+
         total_created = 0
         total_existing = 0
 
@@ -315,6 +362,21 @@ class Command(BaseCommand):
                     f"{total_existing} already existed",
                 ),
             )
+
+    def _update_former_rules(self):
+        for model, entries in (
+            (DocumentType, DOCUMENT_TYPES),
+            (Correspondent, CORRESPONDENTS),
+            (StoragePath, STORAGE_PATHS),
+        ):
+            for entry in entries:
+                former = FORMER_RULES.get(entry["name"])
+                if former and model.objects.filter(
+                    name=entry["name"],
+                    owner=None,
+                    match=former,
+                ).update(match=entry["match"]):
+                    self.stdout.write(f"  [UPDATED RULE] {entry['name']}")
 
     def _create_document_types(self, dry_run=False):
         created_count = 0

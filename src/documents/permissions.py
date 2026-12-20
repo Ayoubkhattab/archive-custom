@@ -244,6 +244,27 @@ def has_perms_owner_aware(user, perms, obj):
     return obj.owner is None or obj.owner == user or checker.has_perm(perms, obj)
 
 
+def undeletable_documents(user, documents) -> list:
+    """
+    Those of the documents (a queryset) the user may not delete. The global
+    permission allows deleting any document the user can view; without it, a
+    document must be the user's own or be shared for deletion.
+    """
+    if is_system_admin(user):
+        return []
+    permission = (
+        "view_document"
+        if user.has_perm("documents.delete_document")
+        else "delete_document"
+    )
+    others = documents.exclude(owner=user).exclude(owner=None).select_related("owner")
+    return [
+        document
+        for document in others
+        if not has_perms_owner_aware(user, permission, document)
+    ]
+
+
 class ViewDocumentsPermissions(BasePermission):
     """
     Permissions class that checks for model permissions for only viewing Documents.

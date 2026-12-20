@@ -6,6 +6,8 @@ from django.conf import settings
 from documents.models import Document
 from documents.templating.filepath import validate_filepath_template_and_render
 from documents.templating.utils import convert_format_str_to_template_format
+from documents.utils import MAX_NAME_BYTES
+from documents.utils import truncate_bytes
 
 
 def create_source_path_directory(source_path: Path) -> None:
@@ -156,6 +158,14 @@ def generate_filename(
         directory = base_path.parent
         # Use the full name (not just stem) as the base filename
         base_filename = base_path.name
+
+        # A long title in Arabic (two bytes a letter) can exceed what the
+        # filesystem accepts for one name.
+        ending_bytes = len(f"{counter_str}{filetype_str}.gpg".encode())
+        base_filename = truncate_bytes(base_filename, MAX_NAME_BYTES - ending_bytes)
+        directory = Path(
+            *(truncate_bytes(part, MAX_NAME_BYTES) for part in directory.parts),
+        )
 
         # Build the final filename with counter and filetype
         final_filename = f"{base_filename}{counter_str}{filetype_str}"

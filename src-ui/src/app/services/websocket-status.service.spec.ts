@@ -399,6 +399,172 @@ describe('ConsumerStatusService', () => {
     )
   })
 
+  describe('progress', () => {
+    const send = (data: object) =>
+      websocketStatusService.handleProgressUpdate({
+        filename: 'x.zip',
+        max_progress: 100,
+        document_id: null,
+        ...data,
+      })
+
+    it('never moves back', () => {
+      const status = websocketStatusService.newFileUpload('a.pdf')
+      status.taskId = 't'
+      status.updateProgress(FileStatusPhase.UPLOADING, 60, 100)
+      // A chunk that failed and is sent again.
+      status.updateProgress(FileStatusPhase.UPLOADING, 40, 100)
+      expect(status.getUploadFraction()).toEqual(0.6)
+
+      const started = { task_id: 't', current_progress: 0, status: 'STARTED' }
+      send(started)
+      expect(status.phase).toEqual(FileStatusPhase.WORKING)
+      expect(status.getUploadFraction()).toEqual(1)
+
+      send({ task_id: 't', current_progress: 50, status: 'WORKING' })
+      send({ task_id: 't', current_progress: 30, status: 'WORKING' })
+      expect(status.getProcessingFraction()).toEqual(0.5)
+    })
+
+    it('reports a failure once, with its first message', () => {
+      const failed = jest.fn()
+      websocketStatusService.onDocumentConsumptionFailed().subscribe(failed)
+      const data = { task_id: 't', current_progress: 100, status: 'FAILED' }
+      send({ ...data, message: 'document_already_exists' })
+      send({ ...data, message: 'raw error' })
+      expect(failed).toHaveBeenCalledTimes(1)
+      expect(websocketStatusService.getConsumerStatus()[0].message).toEqual(
+        FILE_STATUS_MESSAGES.document_already_exists
+      )
+    })
+
+    it('does not take a failed upload for a new one of that name', () => {
+      const old = websocketStatusService.newFileUpload('x.zip')
+      websocketStatusService.fail(old, 'no connection')
+      const retry = websocketStatusService.newFileUpload('x.zip')
+      send({ task_id: 't', current_progress: 10, status: 'WORKING' })
+      expect(old.taskId).toBeUndefined()
+      expect(retry.taskId).toEqual('t')
+    })
+
+    it('joins an entry that came before the answer to the upload', () => {
+      const first = websocketStatusService.newFileUpload('x.zip')
+      const second = websocketStatusService.newFileUpload('x.zip')
+      // Belongs to the second one, but nothing tells yet.
+      send({ task_id: 't2', current_progress: 40, status: 'WORKING' })
+      websocketStatusService.attachTask(second, 't2')
+      websocketStatusService.attachTask(first, 't1')
+      expect(second.getProcessingFraction()).toEqual(0.4)
+      expect(first.phase).toEqual(FileStatusPhase.UPLOADING)
+      expect(first.taskId).toEqual('t1')
+      expect(websocketStatusService.getConsumerStatus()).toHaveLength(2)
+    })
+
+    it('does not keep the progress of another file of that name', () => {
+      const upload = websocketStatusService.newFileUpload('x.zip')
+      // An older upload that is still being processed.
+      send({ task_id: 'old', current_progress: 73, status: 'WORKING' })
+      websocketStatusService.attachTask(upload, 'new')
+      expect(upload.getProcessingFraction()).toEqual(0)
+      send({ task_id: 'new', current_progress: 10, status: 'WORKING' })
+      expect(upload.getProcessingFraction()).toEqual(0.1)
+      send({ task_id: 'old', current_progress: 80, status: 'WORKING' })
+      expect(websocketStatusService.getConsumerStatus()).toHaveLength(2)
+      expect(upload.getProcessingFraction()).toEqual(0.1)
+    })
+
+    it('follows the files of an archive', () => {
+      const finished = jest.fn()
+      websocketStatusService.onDocumentConsumptionFinished().subscribe(finished)
+      const batch = { total: 2, done: 0, failed: 0, skipped: 0 }
+      send({ task_id: 'zip', current_progress: 5, status: 'WORKING', batch })
+      const file = { task_id: 'f1', filename: 'a.pdf', batch_id: 'zip' }
+      send({ ...file, current_progress: 50, status: 'WORKING' })
+      const [archive, child] = websocketStatusService.getConsumerStatus()
+      expect(child.batchId).toEqual('zip')
+
+      send({ ...file, current_progress: 100, status: 'SUCCESS' })
+      // Stored files are only counted, not kept in the list.
+      expect(websocketStatusService.getConsumerStatus()).toEqual([archive])
+      expect(finished).toHaveBeenCalledTimes(1)
+
+      send({
+        task_id: 'zip',
+        current_progress: 100,
+        status: 'SUCCESS',
+        batch: { ...batch, done: 2, failed: 1 },
+      })
+      expect(archive.phase).toEqual(FileStatusPhase.SUCCESS)
+      // A message another worker sent earlier.
+      send({ task_id: 'zip', current_progress: 50, status: 'WORKING', batch })
+      expect(archive.batch.done).toEqual(2)
+    })
+  })
+
+  describe('after the connection was lost', () => {
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
+    const tasksUrl = `${environment.apiBaseUrl}tasks/?task_id=t`
+    const batchUrl = `${environment.apiBaseUrl}tasks/batch/?task_id=t`
+
+    function unfinished() {
+      const status = websocketStatusService.newFileUpload('a.pdf')
+      status.taskId = 't'
+      websocketStatusService.refreshUnfinished()
+      return status
+    }
+
+    it('connects again and asks what happened', () => {
+      jest.useFakeTimers()
+      const refresh = jest
+        .spyOn(websocketStatusService, 'refreshUnfinished')
+        .mockResolvedValue()
+      websocketStatusService.connect()
+      const connect = jest.spyOn(websocketStatusService, 'connect')
+      websocketStatusService['statusWebSocket'].onclose(null)
+      jest.advanceTimersByTime(1000)
+      expect(connect).toHaveBeenCalledTimes(1)
+      expect(refresh).toHaveBeenCalled()
+
+      // Logging out closes it for good.
+      websocketStatusService.disconnect()
+      jest.advanceTimersByTime(60_000)
+      expect(connect).toHaveBeenCalledTimes(1)
+      jest.useRealTimers()
+    })
+
+    it('finds a finished document', async () => {
+      const status = unfinished()
+      httpTestingController
+        .expectOne(tasksUrl)
+        .flush([{ status: 'SUCCESS', related_document: '12' }])
+      await settle()
+      expect(status.phase).toEqual(FileStatusPhase.SUCCESS)
+      expect(status.documentId).toEqual(12)
+    })
+
+    it('finds a failed document', async () => {
+      const status = unfinished()
+      httpTestingController
+        .expectOne(tasksUrl)
+        .flush([{ status: 'FAILURE', result: 'Traceback:\n  x\nno space' }])
+      await settle()
+      expect(status.phase).toEqual(FileStatusPhase.FAILED)
+      expect(status.message).toEqual('no space')
+    })
+
+    it('finds an archive whose files are still processed', async () => {
+      const status = unfinished()
+      httpTestingController.expectOne(tasksUrl).flush([{ status: 'SUCCESS' }])
+      await settle()
+      httpTestingController
+        .expectOne(batchUrl)
+        .flush({ total: 4, done: 1, failed: 0, skipped: 0 })
+      await settle()
+      expect(status.finished).toBeFalsy()
+      expect(status.batch.done).toEqual(1)
+    })
+  })
+
   it('should trigger deleted subject on document deleted', () => {
     let deleted = false
     websocketStatusService.onDocumentDeleted().subscribe(() => {

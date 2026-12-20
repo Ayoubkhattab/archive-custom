@@ -13350,6 +13350,138 @@
         <source>Connection lost, retrying...</source>
         <target state="translated">انقطع الاتصال، جارٍ إعادة المحاولة...</target>
       </trans-unit>
+      <trans-unit id="upload.zip.unpacking" datatype="html">
+        <source>Unpacking the archive...</source>
+        <target state="translated">جارٍ فكّ الأرشيف...</target>
+      </trans-unit>
+      <trans-unit id="upload.zip.processing" datatype="html">
+        <source>Processing the files of the archive...</source>
+        <target state="translated">جارٍ معالجة ملفات الأرشيف...</target>
+      </trans-unit>
+      <trans-unit id="upload.zip.empty" datatype="html">
+        <source>The archive contains no files to import.</source>
+        <target state="translated">لا يحتوي الأرشيف على ملفات يمكن استيرادها.</target>
+      </trans-unit>
+      <trans-unit id="upload.zip.damaged" datatype="html">
+        <source>The archive is damaged. Create it again and upload it once more.</source>
+        <target state="translated">ملف ZIP تالف. أنشئه من جديد ثم ارفعه مرة أخرى.</target>
+      </trans-unit>
+      <trans-unit id="upload.zip.suspicious" datatype="html">
+        <source>The archive was refused: it unpacks to far more than a normal archive does.</source>
+        <target state="translated">رُفض الأرشيف: حجمه بعد الفك أكبر بكثير من المعتاد.</target>
+      </trans-unit>
+      <trans-unit id="upload.zip.tooMany" datatype="html">
+        <source>The archive holds too many files. Split it into smaller archives.</source>
+        <target state="translated">عدد الملفات في الأرشيف كبير جداً. قسّمه إلى أرشيفات أصغر.</target>
+      </trans-unit>
+      <trans-unit id="upload.zip.tooLarge" datatype="html">
+        <source>The unpacked files exceed the allowed size. Split the archive into smaller ones.</source>
+        <target state="translated">حجم الملفات بعد الفك يتجاوز الحد المسموح. قسّم الأرشيف إلى أجزاء أصغر.</target>
+      </trans-unit>
+      <trans-unit id="upload.zip.noSpace" datatype="html">
+        <source>There is not enough free space on the server to unpack the archive.</source>
+        <target state="translated">لا توجد مساحة كافية على الخادم لفكّ الأرشيف.</target>
+      </trans-unit>
+      <trans-unit id="upload.failed" datatype="html">
+        <source>Processing failed.</source>
+        <target state="translated">فشلت المعالجة.</target>
+      </trans-unit>
+      <trans-unit id="upload.waiting" datatype="html">
+        <source>Waiting to be uploaded...</source>
+        <target state="translated">في انتظار الرفع...</target>
+      </trans-unit>
+      <trans-unit id="upload.zip.toastFailed" datatype="html">
+        <source><x id="PH" equiv-text="status.filename"/> – <x id="PH_1" equiv-text="done - failed"/> of <x id="PH_2" equiv-text="total"/> files were added, <x id="PH_3" equiv-text="failed"/> could not be added.</source>
+        <target state="translated"><x id="PH" equiv-text="status.filename"/> – أُضيف <x id="PH_1" equiv-text="done - failed"/> من <x id="PH_2" equiv-text="total"/> ملف، وتعذّرت إضافة <x id="PH_3" equiv-text="failed"/>.</target>
+      </trans-unit>
+      <trans-unit id="upload.zip.toastDone" datatype="html">
+        <source><x id="PH" equiv-text="status.filename"/> – all <x id="PH_1" equiv-text="total"/> files were added.</source>
+        <target state="translated"><x id="PH" equiv-text="status.filename"/> – أُضيفت كل الملفات (<x id="PH_1" equiv-text="total"/>).</target>
+      </trans-unit>
+      <trans-unit id="upload.panel" datatype="html">
+        <source>Uploads</source>
+        <target state="translated">الملفات المرفوعة</target>
+      </trans-unit>
+      <trans-unit id="upload.panel.toggle" datatype="html">
+        <source>Show or hide the details</source>
+        <target state="translated">إظهار التفاصيل أو إخفاؤها</target>
+      </trans-unit>
+      <trans-unit id="upload.timeLeft" datatype="html">
+        <source>Time left</source>
+        <target state="translated">الوقت المتبقي</target>
+      </trans-unit>
+      <trans-unit id="upload.zip.files" datatype="html">
+        <source><x id="PH" equiv-text="done"/> of <x id="PH_1" equiv-text="total"/> files processed</source>
+        <target state="translated">عولج <x id="PH" equiv-text="done"/> من <x id="PH_1" equiv-text="total"/> ملف</target>
+      </trans-unit>
+      <trans-unit id="upload.stage.scan" datatype="html">
+        <source>Reading the document (<x id="PH" equiv-text="total"/> pages)...</source>
+        <target state="translated">جارٍ قراءة المستند (<x id="PH" equiv-text="total"/> صفحة)...</target>
+      </trans-unit>
+      <trans-unit id="upload.stage.ocr" datatype="html">
+        <source>Recognizing text: page <x id="PH" equiv-text="current"/> of <x id="PH_1" equiv-text="total"/></source>
+        <target state="translated">التعرّف على النص: صفحة <x id="PH" equiv-text="current"/> من <x id="PH_1" equiv-text="total"/></target>
+      </trans-unit>
+      <trans-unit id="upload.stage.pdfa" datatype="html">
+        <source>Creating the archive copy: page <x id="PH" equiv-text="current"/> of <x id="PH_1" equiv-text="total"/></source>
+        <target state="translated">إنشاء نسخة الأرشفة: صفحة <x id="PH" equiv-text="current"/> من <x id="PH_1" equiv-text="total"/></target>
+      </trans-unit>
+      <trans-unit id="upload.stage.finish" datatype="html">
+        <source>Finishing the document...</source>
+        <target state="translated">جارٍ إنهاء المستند...</target>
+      </trans-unit>
+      <trans-unit id="upload.stage.unpack" datatype="html">
+        <source>Unpacking the archive: file <x id="PH" equiv-text="current"/> of <x id="PH_1" equiv-text="total"/></source>
+        <target state="translated">فكّ الأرشيف: ملف <x id="PH" equiv-text="current"/> من <x id="PH_1" equiv-text="total"/></target>
+      </trans-unit>
+      <trans-unit id="upload.zip.failedCount" datatype="html">
+        <source><x id="PH" equiv-text="status.batch.failed"/> could not be added</source>
+        <target state="translated">تعذّرت إضافة <x id="PH" equiv-text="status.batch.failed"/></target>
+      </trans-unit>
+      <trans-unit id="upload.zip.skippedCount" datatype="html">
+        <source><x id="PH" equiv-text="status.batch.skipped"/> skipped (empty or encrypted)</source>
+        <target state="translated">تم تخطّي <x id="PH" equiv-text="status.batch.skipped"/> (فارغة أو مشفّرة)</target>
+      </trans-unit>
+      <trans-unit id="upload.zip.unreadable" datatype="html">
+        <source>The file could not be read from the archive: it is damaged or packed in an unsupported way.</source>
+        <target state="translated">تعذّرت قراءة الملف من الأرشيف: إما أنه تالف أو مضغوط بطريقة غير مدعومة.</target>
+      </trans-unit>
+      <trans-unit id="upload.folder.empty" datatype="html">
+        <source>The folder contains no files to upload.</source>
+        <target state="translated">لا يحتوي المجلد على ملفات يمكن رفعها.</target>
+      </trans-unit>
+      <trans-unit id="upload.folder.choose" datatype="html">
+        <source>or upload a whole folder</source>
+        <target state="translated">أو ارفع مجلداً كاملاً</target>
+      </trans-unit>
+      <trans-unit id="upload.timeout" datatype="html">
+        <source>Processing took too long and was stopped. The time limit is PAPERLESS_WORKER_TIMEOUT.</source>
+        <target state="translated">استغرقت المعالجة وقتاً أطول من المسموح فأُوقفت. الحد يضبطه PAPERLESS_WORKER_TIMEOUT.</target>
+      </trans-unit>
+      <trans-unit id="upload.killed" datatype="html">
+        <source>The server stopped the processing, possibly because it ran out of memory. Upload the file again.</source>
+        <target state="translated">أوقف الخادم المعالجة، ربما لنفاد الذاكرة. ارفع الملف مرة أخرى.</target>
+      </trans-unit>
+      <trans-unit id="upload.folderDeleted" datatype="html">
+        <source>Not added: its folder was deleted.</source>
+        <target state="translated">لم يُضف: حُذف المجلد الذي يتبع له.</target>
+      </trans-unit>
+      <trans-unit id="nav.uploads" datatype="html">
+        <source>Uploads</source>
+        <target state="translated">إدارة الرفع</target>
+      </trans-unit>
+      <trans-unit id="upload.cancelled" datatype="html">
+        <source>Cancelled.</source>
+        <target state="translated">أُلغي.</target>
+      </trans-unit>
+      <trans-unit id="upload.paused" datatype="html">
+        <source>Paused</source>
+        <target state="translated">متوقف مؤقتاً</target>
+      </trans-unit>
+      <trans-unit id="upload.manage" datatype="html">
+        <source>Manage</source>
+        <target state="translated">إدارة</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

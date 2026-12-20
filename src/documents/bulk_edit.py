@@ -284,19 +284,23 @@ def modify_custom_fields(
     return "OK"
 
 
+def after_documents_deleted(doc_ids: list[int]) -> None:
+    """Takes deleted documents out of the search and of every open browser."""
+    from documents import index
+
+    with index.open_index_writer() as writer:
+        for id in doc_ids:
+            index.remove_document_by_id(writer, id)
+
+    status_mgr = DocumentsStatusManager()
+    status_mgr.send_documents_deleted(doc_ids)
+
+
 @shared_task
 def delete(doc_ids: list[int]) -> Literal["OK"]:
     try:
         Document.objects.filter(id__in=doc_ids).delete()
-
-        from documents import index
-
-        with index.open_index_writer() as writer:
-            for id in doc_ids:
-                index.remove_document_by_id(writer, id)
-
-        status_mgr = DocumentsStatusManager()
-        status_mgr.send_documents_deleted(doc_ids)
+        after_documents_deleted(doc_ids)
     except Exception as e:
         if "Data too long for column" in str(e):
             logger.warning(

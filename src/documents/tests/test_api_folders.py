@@ -6,15 +6,21 @@ from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
 from django.test import TestCase
 from django.test import override_settings
+from guardian.shortcuts import assign_perm
 from PIL import Image
 from rest_framework import status
 from rest_framework.test import APITestCase
 
+from documents import index
+from documents.consumer import ConsumerError
+from documents.data_models import DocumentMetadataOverrides
 from documents.generic_parser import GenericDocumentParser
 from documents.models import Document
 from documents.models import Folder
 from documents.tests.utils import DirectoriesMixin
 from documents.tests.utils import DocumentConsumeDelayMixin
+from documents.tests.utils import FileSystemAssertsMixin
+from documents.tests.utils import GetConsumerMixin
 
 URL = "/api/folders/"
 
@@ -135,13 +141,105 @@ class TestFolderApi(DirectoriesMixin, APITestCase):
             )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
-    def test_delete_keeps_documents(self):
-        document = make_document("kept", folder=self.old, owner=self.user)
-        response = self.client.delete(f"{URL}{self.root.pk}/")
+    def delete_root(self):
+        with mock.patch("documents.bulk_edit.DocumentsStatusManager") as manager:
+            response = self.client.delete(f"{URL}{self.root.pk}/")
+        self.notified = manager.return_value.send_documents_deleted
+        return response
+
+    def test_delete_takes_the_documents_along(self):
+        inside = [
+            make_document("top", folder=self.root, owner=self.user),
+            make_document("deep", folder=self.old, owner=self.user),
+            make_document("nobody's", folder=self.old, owner=None),
+        ]
+        outside = make_document("outside", owner=self.user)
+        elsewhere = make_document(
+            "elsewhere",
+            folder=Folder.objects.create(name="plans", owner=self.user),
+            owner=self.user,
+        )
+        with index.open_index_writer() as writer:
+            for document in (*inside, outside, elsewhere):
+                index.update_document(writer, document)
+
+        response = self.delete_root()
+
         self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
-        self.assertFalse(Folder.objects.filter(name__in=["plans", "old"]).exists())
+        self.assertEqual(
+            set(Folder.objects.values_list("pk", flat=True)),
+            {self.secret.pk, elsewhere.folder_id},
+        )
+        self.assertEqual(
+            set(Document.objects.values_list("pk", flat=True)),
+            {outside.pk, elsewhere.pk},
+        )
+        # In the trash, from where they can be restored...
+        self.assertEqual(
+            set(Document.deleted_objects.values_list("pk", flat=True)),
+            {d.pk for d in inside},
+        )
+        inside[1] = Document.deleted_objects.get(pk=inside[1].pk)
+        inside[1].restore(strict=False)
+        self.assertIsNone(Document.objects.get(title="deep").folder)
+        # ...and no longer in the search or on anybody's screen.
+        with index.open_index().searcher() as searcher:
+            self.assertEqual(
+                {fields["id"] for fields in searcher.all_stored_fields()},
+                {outside.pk, elsewhere.pk},
+            )
+        self.notified.assert_called_once()
+        self.assertEqual(
+            set(self.notified.call_args.args[0]),
+            {d.pk for d in inside},
+        )
+
+    def test_delete_is_refused_as_a_whole(self):
+        mine = make_document("mine", folder=self.root, owner=self.user)
+        hidden = make_document("hidden", folder=self.old, owner=self.other)
+
+        response = self.delete_root()
+
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(int(response.data["undeletable_documents"]), 1)
+        self.assertTrue(Folder.objects.filter(pk=self.old.pk).exists())
+        for document in (mine, hidden):
+            document.refresh_from_db()
+            self.assertIsNone(document.deleted_at)
+            self.assertIsNotNone(document.folder_id)
+        self.notified.assert_not_called()
+
+        # Shared for deletion: now it may go.
+        assign_perm("delete_document", self.user, hidden)
+        self.assertEqual(self.delete_root().status_code, status.HTTP_204_NO_CONTENT)
+        self.assertFalse(Document.objects.exists())
+
+    def test_global_permission_does_not_cover_hidden_documents(self):
+        self.user.user_permissions.add(
+            Permission.objects.get(codename="delete_document"),
+        )
+        self.user = User.objects.get(pk=self.user.pk)
+        self.client.force_authenticate(self.user)
+        hidden = make_document("hidden", folder=self.old, owner=self.other)
+        self.assertEqual(self.delete_root().status_code, status.HTTP_403_FORBIDDEN)
+        assign_perm("view_document", self.user, hidden)
+        self.assertEqual(self.delete_root().status_code, status.HTTP_204_NO_CONTENT)
+
+    def test_nothing_is_lost_when_deleting_fails(self):
+        document = make_document("a", folder=self.old, owner=self.user)
+        self.client.raise_request_exception = False
+        with mock.patch.object(Folder, "delete", side_effect=RuntimeError("db")):
+            self.assertEqual(self.delete_root().status_code, 500)
         document.refresh_from_db()
-        self.assertIsNone(document.folder)
+        self.assertIsNone(document.deleted_at)
+        self.notified.assert_not_called()
+
+    def test_someone_elses_folder_cannot_be_deleted(self):
+        shared = make_document("shared", folder=self.secret, owner=None)
+        response = self.client.delete(f"{URL}{self.secret.pk}/")
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        shared.refresh_from_db()
+        self.assertIsNone(shared.deleted_at)
 
     def test_filter_documents_by_folder_tree(self):
         top = make_document("top", folder=self.root, owner=self.user)
@@ -239,6 +337,48 @@ class TestUploadAnyType(DirectoriesMixin, DocumentConsumeDelayMixin, APITestCase
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         _, overrides = self.get_last_consume_delay_call_args()
         self.assertEqual(overrides.folder_id, folder.pk)
+
+
+class TestConsumeIntoDeletedFolder(
+    DirectoriesMixin,
+    FileSystemAssertsMixin,
+    GetConsumerMixin,
+    TestCase,
+):
+    def setUp(self):
+        super().setUp()
+        self.folder = Folder.objects.create(name="Gone")
+        self.file = self.dirs.scratch_dir / "note.txt"
+        self.file.write_text("hello")
+        self.overrides = DocumentMetadataOverrides(folder_id=self.folder.pk)
+
+    def assert_dropped(self):
+        self.assertFalse(Document.global_objects.exists())
+        self.assertIsNotFile(self.file)
+        last = self.status.payloads[-1]["data"]
+        self.assertEqual(last["status"], "FAILED")
+        self.assertEqual(last["message"], "folder_deleted")
+
+    def test_waiting_in_the_queue(self):
+        self.folder.delete()
+        with (
+            self.assertRaisesMessage(ConsumerError, "folder was deleted"),
+            self.get_consumer(self.file, self.overrides),
+        ):
+            pass
+        self.assert_dropped()
+
+    def test_deleted_while_it_is_read(self):
+        with self.get_consumer(self.file, self.overrides) as consumer:
+            self.folder.delete()
+            with self.assertRaisesMessage(ConsumerError, "folder was deleted"):
+                consumer.run()
+        self.assert_dropped()
+
+    def test_folder_still_there(self):
+        with self.get_consumer(self.file, self.overrides) as consumer:
+            consumer.run()
+        self.assertEqual(Document.objects.get().folder, self.folder)
 
 
 class TestGenericParser(DirectoriesMixin, TestCase):

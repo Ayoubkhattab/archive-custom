@@ -1,3 +1,4 @@
+import { HttpContext } from '@angular/common/http'
 import { Injectable, inject } from '@angular/core'
 import { Observable } from 'rxjs'
 import { map } from 'rxjs/operators'
@@ -14,6 +15,7 @@ import { FilterRule } from 'src/app/data/filter-rule'
 import { Results } from 'src/app/data/results'
 import { SETTINGS_KEYS } from 'src/app/data/ui-settings'
 import { queryParamsFromFilterRules } from '../../utils/query-params'
+import { REPORT_UPLOAD } from '../../utils/upload-backend'
 import {
   PermissionAction,
   PermissionType,
@@ -199,7 +201,11 @@ export class DocumentService extends AbstractPaperlessService<Document> {
     return this.http.post(
       this.getResourceUrl(null, 'post_document'),
       formData,
-      { reportProgress: true, observe: 'events' }
+      {
+        reportProgress: true,
+        observe: 'events',
+        context: new HttpContext().set(REPORT_UPLOAD, true),
+      }
     )
   }
 

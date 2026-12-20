@@ -88,6 +88,7 @@ from documents.upload_sessions import MAGIC_HEAD_BYTES
 from documents.validators import uri_validator
 from documents.validators import url_validator
 from documents.zip_import import ZIP_MIME_TYPES
+from documents.zip_import import split_entry_path
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -2084,6 +2085,38 @@ class PostDocumentSerializer(serializers.Serializer):
         required=False,
     )
 
+    folder_path = serializers.CharField(
+        label="Folder path",
+        help_text=(
+            "Path below `folder` the file is filed under, e.g. "
+            '"Contracts/2024". Folders that do not exist are created.'
+        ),
+        write_only=True,
+        required=False,
+    )
+
+    # The files of an uploaded folder, shown as one entry with a common progress.
+    batch_id = serializers.UUIDField(
+        label="Batch id",
+        write_only=True,
+        required=False,
+    )
+
+    batch_name = serializers.CharField(
+        label="Batch name",
+        max_length=255,
+        write_only=True,
+        required=False,
+    )
+
+    batch_total = serializers.IntegerField(
+        label="Files in the batch",
+        write_only=True,
+        required=False,
+        min_value=1,
+        max_value=1_000_000,
+    )
+
     archive_serial_number = serializers.IntegerField(
         label="ASN",
         write_only=True,
@@ -2134,6 +2167,20 @@ class PostDocumentSerializer(serializers.Serializer):
 
     def validate_folder(self, folder):
         return folder.id if folder else None
+
+    def validate_folder_path(self, folder_path):
+        # The same rules as for a path in a ZIP archive.
+        names = split_entry_path(folder_path)
+        if names is None:
+            raise serializers.ValidationError(_("Invalid folder path."))
+        return names
+
+    def validate(self, attrs):
+        if "batch_id" in attrs and not ("batch_name" in attrs and "batch_total" in attrs):
+            raise serializers.ValidationError(
+                {"batch_id": _("A batch needs a name and the number of its files.")},
+            )
+        return attrs
 
     def validate_tags(self, tags):
         if tags:

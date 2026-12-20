@@ -1,5 +1,6 @@
 import hashlib
 import logging
+import os
 import shutil
 from os import utime
 from pathlib import Path
@@ -15,6 +16,36 @@ def _coerce_to_path(
     dest: Path | str,
 ) -> tuple[Path, Path]:
     return Path(source).resolve(), Path(dest).resolve()
+
+
+# Longest name of one file or directory on Linux filesystems, in bytes.
+MAX_NAME_BYTES = 255
+
+
+def truncate_bytes(text: str, max_bytes: int) -> str:
+    """The start of `text` that fits in `max_bytes` of UTF-8."""
+    encoded = text.encode("utf-8", errors="replace")
+    if len(encoded) <= max_bytes:
+        return text
+    return encoded[:max_bytes].decode("utf-8", errors="ignore").rstrip()
+
+
+def fit_filename(name: str, max_bytes: int = MAX_NAME_BYTES - 15) -> str:
+    """
+    Shortens a file name Linux would refuse, keeping its extension.
+
+    The limit is in bytes while Windows counts characters. An Arabic letter
+    takes two bytes, so names over ~125 letters are valid there but not here.
+    The default leaves room for what is put around a name, such as the "._" of
+    macOS shadow files.
+    """
+    if len(name.encode("utf-8", errors="replace")) <= max_bytes:
+        return name
+    stem, suffix = os.path.splitext(name)
+    suffix_bytes = len(suffix.encode("utf-8", errors="replace"))
+    if suffix_bytes > 32:  # not an extension, just a dot in a long name
+        return truncate_bytes(name, max_bytes)
+    return truncate_bytes(stem, max_bytes - suffix_bytes) + suffix
 
 
 def file_md5(path: Path | str) -> str:

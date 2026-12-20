@@ -1,3 +1,6 @@
+import shutil
+
+
 def get_parser(*args, **kwargs):
     from paperless_remote.parsers import RemoteDocumentParser
 
@@ -7,7 +10,14 @@ def get_parser(*args, **kwargs):
 def get_supported_mime_types():
     from paperless_remote.parsers import RemoteDocumentParser
 
-    return RemoteDocumentParser(None).supported_mime_types()
+    # Asked for on every file type check: a parser left behind would leave its
+    # temporary directory in SCRATCH_DIR each time.
+    parser = RemoteDocumentParser(None)
+    try:
+        return parser.supported_mime_types()
+    finally:
+        # Not cleanup(): that writes a log line each time.
+        shutil.rmtree(parser.tempdir, ignore_errors=True)
 
 
 def remote_consumer_declaration(sender, **kwargs):

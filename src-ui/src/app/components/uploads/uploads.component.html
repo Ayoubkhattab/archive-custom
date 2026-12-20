@@ -1,0 +1,224 @@
+<pngx-page-header title="إدارة الرفع" subTitle="تابع رفع الملفات ومعالجتها، وتحكّم بها ملفاً ملفاً أو دفعة واحدة">
+  @if (canUpload) {
+    <button type="button" class="btn btn-sm btn-primary" (click)="fileInput.click()">
+      <i-bs width="1em" height="1em" name="upload"></i-bs><span class="ms-1">رفع ملفات أو ZIP</span>
+    </button>
+    <button type="button" class="btn btn-sm btn-outline-primary" (click)="folderInput.click()">
+      <i-bs width="1em" height="1em" name="folder-symlink"></i-bs><span class="ms-1">رفع مجلد كامل</span>
+    </button>
+    <input #fileInput type="file" multiple hidden (change)="onFilesChosen($event)">
+    <input #folderInput type="file" webkitdirectory hidden (change)="onFolderChosen($event)">
+  }
+</pngx-page-header>
+
+<!-- What this browser is sending -->
+@if (sending.length) {
+  <section class="card shadow-sm mb-4 sending" aria-label="الرفع من هذا الجهاز">
+    <header class="card-header d-flex flex-wrap align-items-center gap-2 py-2">
+      <i-bs name="cloud-arrow-up" class="text-primary"></i-bs>
+      <strong class="flex-grow-1">الرفع من هذا الجهاز <span class="text-muted fw-normal">({{ sending.length }})</span></strong>
+      @if (sendingSpeed) {
+        <span class="small text-muted number" dir="ltr">{{ sendingSpeed }}</span>
+      }
+      @if (anyRunning) {
+        <button type="button" class="btn btn-sm btn-outline-secondary" (click)="pauseAll()">إيقاف الكل مؤقتاً</button>
+      }
+      @if (anyPaused) {
+        <button type="button" class="btn btn-sm btn-outline-primary" (click)="resumeAll()">استئناف الكل</button>
+      }
+    </header>
+    <ul class="list-group list-group-flush">
+      @for (status of sending; track status) {
+        <li class="list-group-item upload-row">
+          <i-bs class="text-primary flex-shrink-0" [name]="status.folderUpload ? 'folder-fill' : 'file-earmark'"></i-bs>
+          <div class="flex-grow-1 min-w-0">
+            <div class="d-flex gap-2">
+              <span class="text-truncate fw-semibold flex-grow-1" dir="auto" [title]="status.filename">{{ status.filename }}</span>
+              <span class="number small fw-semibold">{{ uploadPercent(status) }}%</span>
+            </div>
+            <ng-container *ngTemplateOutlet="bar; context: { value: uploadPercent(status), color: uploadColor(status), active: uploads.canPause(status) }"></ng-container>
+            <div class="d-flex gap-3 small text-muted">
+              <span class="flex-grow-1 text-break" [class.text-danger]="status.phase === 4">{{ status.message }}</span>
+              @if (status.batch) {
+                <span class="text-nowrap">{{ status.batch.total }} ملف</span>
+                @if (status.batch.failed) {
+                  <span class="text-danger text-nowrap">تعذّر {{ status.batch.failed }}</span>
+                }
+              }
+              @if (timeLeft(status); as left) {
+                <span class="number text-nowrap">متبقٍ {{ left }}</span>
+              }
+            </div>
+          </div>
+          <div class="btn-group btn-group-sm flex-shrink-0">
+            @if (status.paused) {
+              <button type="button" class="btn btn-outline-primary" (click)="uploads.resume(status)">استئناف</button>
+            } @else if (uploads.canPause(status)) {
+              <button type="button" class="btn btn-outline-secondary" (click)="uploads.pause(status)">إيقاف مؤقت</button>
+            }
+            @if (uploads.canRetry(status)) {
+              <button type="button" class="btn btn-outline-primary" (click)="uploads.retry(status)">إعادة المحاولة</button>
+            }
+            @if (uploads.canCancel(status)) {
+              <button type="button" class="btn btn-outline-danger" (click)="cancelUpload(status)">إلغاء</button>
+            } @else {
+              <button type="button" class="btn btn-outline-secondary" (click)="dismissUpload(status)">إزالة</button>
+            }
+          </div>
+        </li>
+      }
+    </ul>
+  </section>
+}
+
+<!-- What the server has -->
+<nav class="state-tabs mb-3" aria-label="حالة الملفات">
+  @for (tab of tabs; track tab.id) {
+    <button type="button" class="state-tab card" [class.active]="filter === tab.id" [attr.aria-pressed]="filter === tab.id" (click)="setFilter(tab.id)">
+      <span class="d-flex align-items-center gap-2">
+        <i-bs width="1em" height="1em" class="text-{{ tab.color }}" [name]="tab.icon"></i-bs>
+        <span class="small">{{ tab.label }}</span>
+      </span>
+      <span class="state-count number">{{ tabCount(tab) }}</span>
+    </button>
+  }
+</nav>
+
+<div class="d-flex flex-wrap align-items-center gap-2 mb-2 toolbar">
+  <input type="search" class="form-control form-control-sm search" placeholder="ابحث باسم الملف أو المجلد" aria-label="بحث" [(ngModel)]="search" (ngModelChange)="onSearch()">
+  @if (batch) {
+    <span class="badge text-bg-light border d-inline-flex align-items-center gap-2 p-2">
+      <i-bs width="1em" height="1em" name="folder"></i-bs><bdi>{{ batch.name }}</bdi>
+      <button type="button" class="btn-close btn-close-sm" aria-label="إظهار كل المجلدات" (click)="showBatch()"></button>
+    </span>
+  }
+  <span class="flex-grow-1"></span>
+
+  @if (selectionCount) {
+    <span class="small fw-semibold">محدد: {{ selectionCount }}</span>
+    <div class="btn-group btn-group-sm">
+      <button type="button" class="btn btn-outline-primary" [disabled]="busy" (click)="runOnSelection('move_to_front')" title="تُعالج قبل كل الملفات المنتظرة">بدء أولاً</button>
+      <button type="button" class="btn btn-outline-primary" [disabled]="busy" (click)="runOnSelection('retry')">إعادة المحاولة</button>
+      <button type="button" class="btn btn-outline-danger" [disabled]="busy" (click)="runOnSelection('cancel')">إلغاء</button>
+      <button type="button" class="btn btn-outline-secondary" [disabled]="busy" (click)="runOnSelection('clear')">إزالة من القائمة</button>
+    </div>
+    <button type="button" class="btn btn-sm btn-link" (click)="clearSelection()">مسح التحديد</button>
+  } @else {
+    @if (summary?.failed) {
+      <button type="button" class="btn btn-sm btn-outline-primary" [disabled]="busy" (click)="runOnState('retry', 'failed')">إعادة كل ما فشل</button>
+    }
+    @if (summary?.waiting) {
+      <button type="button" class="btn btn-sm btn-outline-danger" [disabled]="busy" (click)="runOnState('cancel', 'waiting')">إلغاء كل المنتظر</button>
+    }
+    @if (summary?.done) {
+      <button type="button" class="btn btn-sm btn-outline-secondary" [disabled]="busy" (click)="runOnState('clear', 'done')">إزالة المكتمل</button>
+    }
+  }
+</div>
+
+@if (canSelectAll && !allSelected) {
+  <div class="alert alert-info py-2 small mb-2">
+    حُددت ملفات هذه الصفحة فقط.
+    <button type="button" class="btn btn-link btn-sm p-0 align-baseline" (click)="allSelected = true">تحديد كل الملفات ({{ count }})</button>
+  </div>
+}
+
+<div class="card shadow-sm table-responsive">
+  <table class="table align-middle mb-0 files">
+    <thead>
+      <tr>
+        <th scope="col" class="check"><input type="checkbox" class="form-check-input" aria-label="تحديد الصفحة" [checked]="pageSelected" (change)="togglePage()"></th>
+        <th scope="col">الملف</th>
+        <th scope="col" class="progress-col">الحالة والتقدم</th>
+        <th scope="col" class="d-none d-lg-table-cell">المسار</th>
+        <th scope="col" class="d-none d-md-table-cell">الحجم</th>
+        <th scope="col" class="d-none d-lg-table-cell">المدة</th>
+        <th scope="col">إجراءات</th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (file of files; track file.task_id) {
+        @let tab = stateTab(file);
+        @let value = percent(file);
+        <tr [class.table-active]="allSelected || selected.has(file.task_id)">
+          <td class="check"><input type="checkbox" class="form-check-input" [attr.aria-label]="'تحديد ' + file.filename" [checked]="allSelected || selected.has(file.task_id)" (change)="toggle(file)"></td>
+          <td class="name">
+            <div class="text-truncate fw-semibold" dir="auto" [title]="file.filename">{{ file.filename }}</div>
+            @if (file.batch_name) {
+              <button type="button" class="btn btn-link btn-sm p-0 text-truncate mw-100" (click)="showBatch(file)" title="إظهار ملفات هذا المجلد أو الأرشيف فقط">
+                <i-bs width="0.9em" height="0.9em" name="folder"></i-bs> <bdi>{{ file.batch_name }}</bdi>
+              </button>
+            }
+          </td>
+          <td class="progress-col">
+            <div class="d-flex align-items-center gap-2">
+              <i-bs width="1em" height="1em" class="flex-shrink-0 text-{{ tab.color }}" [name]="tab.icon"></i-bs>
+              <span class="small flex-grow-1 text-break" [class.text-danger]="file.state === 'failed'">{{ describe(file) }}</span>
+              @if (value !== null) {
+                <span class="small fw-semibold number">{{ value }}%</span>
+              }
+            </div>
+            @if (file.state === 'processing') {
+              <ng-container *ngTemplateOutlet="bar; context: { value: value ?? 100, color: 'primary', active: true }"></ng-container>
+            }
+          </td>
+          <td class="d-none d-lg-table-cell small">
+            @if (file.queue === 'urgent') {
+              <span class="badge text-bg-primary">أولاً</span>
+            } @else if (file.needs_ocr === true) {
+              <span class="badge text-bg-light border" title="صورة أو مسح ضوئي: يُقرأ نصه بالتعرّف الضوئي">تعرّف ضوئي</span>
+            } @else if (file.needs_ocr === false) {
+              <span class="badge text-bg-light border text-success-emphasis" title="لا يحتاج تعرّفاً ضوئياً، فله مسار مستقل لا ينتظر الكتب الممسوحة">سريع</span>
+            }
+          </td>
+          <td class="d-none d-md-table-cell small text-nowrap"><bdi class="number" dir="ltr">{{ file.file_size != null ? formatBytes(file.file_size) : '' }}</bdi></td>
+          <td class="d-none d-lg-table-cell small number text-nowrap" [title]="file.date_created | date: 'short'">{{ duration(file) }}</td>
+          <td>
+            <div class="btn-group btn-group-sm">
+              @if (file.related_document) {
+                <a class="btn btn-outline-primary" [routerLink]="['/documents', file.related_document]">فتح</a>
+              }
+              @if (file.state === 'done' && file.message) {
+                <button type="button" class="btn btn-outline-primary" (click)="readAgain(file)">إعادة القراءة</button>
+              }
+              @if (file.state === 'waiting' && file.queue !== 'urgent') {
+                <button type="button" class="btn btn-outline-primary" [disabled]="busy" (click)="runOn('move_to_front', file)">بدء أولاً</button>
+              }
+              @if (file.can_retry) {
+                <button type="button" class="btn btn-outline-primary" [disabled]="busy" (click)="runOn('retry', file)">إعادة المحاولة</button>
+              }
+              @if (file.state === 'waiting' || (file.state === 'processing' && !file.cancelling)) {
+                <button type="button" class="btn btn-outline-danger" [disabled]="busy" (click)="runOn('cancel', file)">إلغاء</button>
+              } @else if (file.state !== 'processing') {
+                <button type="button" class="btn btn-outline-secondary" [disabled]="busy" (click)="runOn('clear', file)">إزالة</button>
+              }
+            </div>
+          </td>
+        </tr>
+      } @empty {
+        <tr>
+          <td colspan="7" class="text-center text-muted py-5">
+            @if (loading) {
+              <span class="spinner-border spinner-border-sm me-2"></span>جارٍ التحميل…
+            } @else if (filter || search || batch) {
+              لا توجد ملفات بهذه المواصفات.
+            } @else {
+              لا توجد ملفات قيد المعالجة. ارفع ملفات من أي نوع، أو أفلتها في أي مكان من الصفحة.
+            }
+          </td>
+        </tr>
+      }
+    </tbody>
+  </table>
+</div>
+
+@if (count > pageSize) {
+  <ngb-pagination class="d-flex justify-content-center mt-3" [collectionSize]="count" [pageSize]="pageSize" [page]="page"
+    (pageChange)="onPageChange($event)" [maxSize]="7" [rotate]="true" size="sm"></ngb-pagination>
+}
+
+<ng-template #bar let-value="value" let-color="color" let-active="active">
+  <div class="progress my-1" role="progressbar" aria-valuemin="0" aria-valuemax="100" [attr.aria-valuenow]="value">
+    <div class="progress-bar text-bg-{{ color }}" [class.active]="active" [style.width.%]="value"></div>
+  </div>
+</ng-template>

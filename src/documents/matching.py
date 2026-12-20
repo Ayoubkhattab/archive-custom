@@ -260,6 +260,23 @@ def matches(matching_model: MatchingModel, document: Document):
         raise NotImplementedError("Unsupported matching algorithm")
 
 
+def match_position(matching_model: MatchingModel, text: str) -> int | None:
+    """
+    Where in `text` the rule applies, None if it does not. Only regular
+    expressions tell the place; for the other rules it is the beginning.
+    """
+    if not matching_model.match.strip():
+        return None
+    if matching_model.matching_algorithm == MatchingModel.MATCH_REGEX:
+        found = safe_regex_search(
+            matching_model.match,
+            text,
+            flags=re.IGNORECASE if matching_model.is_insensitive else 0,
+        )
+        return found.start() if found else None
+    return 0 if matches(matching_model, Document(content=text)) else None
+
+
 def _split_match(matching_model, *, fold=False):
     """
     Splits the match to individual keywords, getting rid of unnecessary

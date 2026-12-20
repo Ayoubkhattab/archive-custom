@@ -29,6 +29,8 @@ from typing import TYPE_CHECKING
 
 import pathvalidate
 
+from documents.utils import fit_filename
+
 if TYPE_CHECKING:
     import zipfile
 
@@ -54,11 +56,15 @@ _PACKAGE_MARKERS = ("[content_types].xml", "mimetype", "meta-inf/manifest.mf")
 _DRIVE = re.compile(r"^[A-Za-z]:$")
 _ARABIC = re.compile(r"[؀-ۿ]")
 
-MAX_NAME_LENGTH = 255
-
-
 class ZipImportError(Exception):
-    """The archive as a whole cannot be imported; the message is for the user."""
+    """
+    The archive as a whole cannot be imported. The message is for the log,
+    `code` names the reason for the web UI, which translates it.
+    """
+
+    def __init__(self, message: str, code: str = "archive_damaged") -> None:
+        super().__init__(message)
+        self.code = code
 
 
 @dataclass
@@ -113,8 +119,9 @@ def decode_entry_name(info: zipfile.ZipInfo) -> str:
 
 
 def _clean_part(part: str) -> str:
-    part = pathvalidate.sanitize_filename(part.strip(), replacement_text="_")
-    return part[:MAX_NAME_LENGTH].strip()
+    # Shortened first: pathvalidate would cut off the extension.
+    part = fit_filename(part.strip())
+    return pathvalidate.sanitize_filename(part, replacement_text="_").strip()
 
 
 def split_entry_path(name: str) -> list[str] | None:
@@ -178,6 +185,7 @@ def plan_archive(
             raise ZipImportError(
                 f"«{name}» unpacks to {info.file_size} bytes from "
                 f"{info.compress_size}; the archive looks like a ZIP bomb.",
+                "archive_suspicious",
             )
         plan.total_size += info.file_size
         plan.files.append(PlannedFile(info, tuple(parts[:-1]), parts[-1]))
@@ -186,11 +194,13 @@ def plan_archive(
         raise ZipImportError(
             f"The archive holds {len(plan.files)} files; at most {max_files} "
             "are imported from one archive.",
+            "archive_too_many_files",
         )
     if plan.total_size > max_total_bytes:
         raise ZipImportError(
             f"The archive unpacks to {plan.total_size // (1024 * 1024)} MB; "
             f"at most {max_total_bytes // (1024 * 1024)} MB are allowed.",
+            "archive_too_large",
         )
 
     _strip_redundant_root(plan, root_name)

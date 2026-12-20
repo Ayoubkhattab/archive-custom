@@ -4,6 +4,7 @@ from unittest import mock
 
 from django.core.management import call_command
 from django.test import TestCase
+from django.test import override_settings
 
 from documents.management.commands.document_thumbnails import _process_document
 from documents.models import Document
@@ -67,6 +68,7 @@ class TestMakeThumbnails(DirectoriesMixin, FileSystemAssertsMixin, TestCase):
         self.assertIsFile(get_default_thumbnail())
         self.assertIsFile(self.d3.thumbnail_path)
 
+    @override_settings(CONSUMER_STORE_UNSUPPORTED=False)
     @mock.patch("documents.management.commands.document_thumbnails.shutil.move")
     def test_process_document_invalid_mime_type(self, m: mock.Mock):
         self.d1.mime_type = "asdasdasd"
