@@ -10,7 +10,7 @@
 #   SKIP_BUILD=1            reuse the existing paperless-ngx-custom:latest
 #   OLLAMA_MODELS_VOLUME=v  Docker volume holding the Ollama model to bundle
 #                           (default: the first volume that has it)
-#   AI_MODEL=gemma4:e4b     the model to bundle
+#   AI_MODEL=qwen3.5:4b     the model to bundle (built by build-ollama-image.sh)
 #   NO_AI=1                 bundle without Ollama and the model (~11 GB less)
 #   RESUME=1                keep image files already saved and verified
 #
@@ -23,7 +23,7 @@ ROOT="$(cd "$HERE/../.." && pwd)"
 COMPOSE_DIR="$ROOT/docker/compose"
 REV="$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo unknown)"
 OUT="${1:-$ROOT/../archive-offline-bundle-$REV}"
-AI_MODEL="${AI_MODEL:-gemma4:e4b}"
+AI_MODEL="${AI_MODEL:-qwen3.5:4b}"
 OLLAMA_BASE="${OLLAMA_BASE:-ollama/ollama:0.40.16}"
 OLLAMA_IMAGE="paperless-ollama:${AI_MODEL//:/-}"
 PLATFORM=linux/amd64
@@ -51,36 +51,11 @@ fi
 
 # ── 2. The AI image: Ollama with the model inside ───────────────────────────
 if [ "${NO_AI:-}" != 1 ] && ! docker image inspect "$OLLAMA_IMAGE" >/dev/null 2>&1; then
-  manifest="models/manifests/registry.ollama.ai/library/${AI_MODEL%%:*}/${AI_MODEL#*:}"
-  volume="${OLLAMA_MODELS_VOLUME:-}"
-  if [ -z "$volume" ]; then
-    for v in $(docker volume ls -q); do
-      if MSYS_NO_PATHCONV=1 docker run --rm -v "$v:/m:ro" alpine test -f "/m/$manifest" 2>/dev/null; then
-        volume="$v"; break
-      fi
-    done
-  fi
-  [ -n "$volume" ] || {
-    echo "No Docker volume holds $AI_MODEL. Pull it first, e.g.:" >&2
-    echo "  docker run --rm -v ollama_models:/root/.ollama $OLLAMA_BASE sh -c 'ollama serve & sleep 3; ollama pull $AI_MODEL'" >&2
-    echo "then rerun with OLLAMA_MODELS_VOLUME=ollama_models (or NO_AI=1)." >&2
-    exit 1
-  }
-  step "Building $OLLAMA_IMAGE from $OLLAMA_BASE + volume $volume"
-  docker pull --platform "$PLATFORM" "$OLLAMA_BASE"
-  docker rm -f paperless-ollama-build >/dev/null 2>&1 || true
-  # Only the models: Ollama creates its own key pair on first start.
-  MSYS_NO_PATHCONV=1 docker run --name paperless-ollama-build -v "$volume:/src:ro" \
-    --entrypoint sh "$OLLAMA_BASE" -c 'mkdir -p /root/.ollama && cp -a /src/models /root/.ollama/'
-  docker commit \
-    --change 'ENTRYPOINT ["/bin/ollama"]' \
-    --change 'CMD ["serve"]' \
-    --change 'ENV OLLAMA_HOST=0.0.0.0:11434' \
-    --change 'ENV OLLAMA_KEEP_ALIVE=-1' \
-    --change 'ENV OLLAMA_CONTEXT_LENGTH=8192' \
-    --change "LABEL org.opencontainers.image.description=\"$OLLAMA_BASE with $AI_MODEL for the archive AI\"" \
-    paperless-ollama-build "$OLLAMA_IMAGE"
-  docker rm paperless-ollama-build >/dev/null
+  step "Building $OLLAMA_IMAGE"
+  # Pulls the model into a volume first if no volume has it (needs internet).
+  AI_MODEL="$AI_MODEL" OLLAMA_BASE="$OLLAMA_BASE" OLLAMA_IMAGE="$OLLAMA_IMAGE" \
+    OLLAMA_MODELS_VOLUME="${OLLAMA_MODELS_VOLUME:-}" PLATFORM="$PLATFORM" \
+    "$HERE/build-ollama-image.sh"
 fi
 
 # ── 3. Compose file, settings, installer ────────────────────────────────────
@@ -93,7 +68,7 @@ fi
 # .env.prod ends up in the bundle. -p fixes the volume names (archive_*).
 (cd "$COMPOSE_DIR" && docker compose -p archive "${overrides[@]}" config --no-interpolate) \
   | sed -e 's/must be set in \.env\.prod/must be set in .env/' \
-        -e "s#paperless-ollama:gemma4-e4b#$OLLAMA_IMAGE#" \
+        -e "s#paperless-ollama:[A-Za-z0-9._-]*#$OLLAMA_IMAGE#" \
         -e 's#^    name: paperless-prod$#    name: archive#' \
   > "$OUT/docker-compose.yml"
 

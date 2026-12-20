@@ -19,7 +19,7 @@ services:
   # Not published on a host port: Ollama has no authentication, only the app
   # containers reach it.
   ollama:
-    image: paperless-ollama:gemma4-e4b
+    image: paperless-ollama:qwen3.5-4b
     pull_policy: never
     restart: always
     environment:

@@ -119,6 +119,13 @@ export class PdfViewerComponent implements OnChanges, OnDestroy {
   @Output() stateChange = new EventEmitter<PdfViewerState>()
   @Output() passwordRequired = new EventEmitter<void>()
 
+  /**
+   * PDF.js character maps (needed by PDFs that use non-embedded CJK fonts).
+   * The library defaults to unpkg.com, which fails without internet, so they
+   * are shipped with the app (angular.json copies them to assets/js/cmaps/).
+   */
+  readonly cMapsUrl = new URL('assets/js/cmaps/', document.baseURI).href
+
   state: PdfViewerState = 'idle'
   errorKind: PdfErrorKind = null
   /** 0..100 while downloading, null when the size is unknown. */

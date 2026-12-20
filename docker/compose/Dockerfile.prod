@@ -38,6 +38,7 @@ RUN set -e; found=0; \
     for index in $(find /frontend-build -name index.html); do \
       found=1; dir=$(dirname "$index"); \
       test -s "$dir/assets/js/pdf.worker.min.mjs" || { echo "PDF.js worker missing in $dir"; exit 1; }; \
+      test -s "$dir/assets/js/cmaps/UniJIS-UTF16-H.bcmap" || { echo "PDF.js cmaps missing in $dir (needed offline)"; exit 1; }; \
     done; \
     test "$found" = 1 || { echo "no frontend build output"; exit 1; }
 

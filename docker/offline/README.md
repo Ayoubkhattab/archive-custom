@@ -16,7 +16,7 @@
 | الصورة | دورها |
 |---|---|
 | `paperless-ngx-custom` | التطبيق نفسه: الواجهة العربية، OCR العربي (نماذج Tesseract الدقيقة)، نماذج البحث الدلالي، الرفع المقسّم |
-| `paperless-ollama:gemma4-e4b` | الذكاء الاصطناعي مع النموذج `gemma4:e4b` بداخله |
+| `paperless-ollama:qwen3.5-4b` | الذكاء الاصطناعي مع النموذج `qwen3.5:4b` بداخله |
 | `postgres:16` | قاعدة البيانات |
 | `redis:8` | طابور المهام |
 | `gotenberg` | تحويل ملفات Office والبريد إلى PDF |
@@ -28,7 +28,7 @@
 
 - **نظام:** Linux على معالج x86_64 (مثل Ubuntu 22.04 أو 24.04).
 - **Docker Engine** مع إضافة **Docker Compose v2**. إن لم يكن السيرفر متصلاً بالإنترنت فثبّتهما من حزم `.deb` منزّلة مسبقاً (https://docs.docker.com/engine/install/ubuntu/#install-from-a-package).
-- **الذاكرة:** 16 جيغا على الأقل (النموذج وحده نحو 10 جيغا)، و32 جيغا أفضل.
+- **الذاكرة:** 8 جيغا على الأقل (النموذج `qwen3.5:4b` يحتاج نحو 5 جيغا)، و16 جيغا أفضل.
 - **القرص:**
   - ملفات الحزمة نحو 16 جيغا، ويمكن حذف مجلد `images` بعد التثبيت.
   - الصور بعد تحميلها في Docker نحو 40 جيغا.
@@ -135,7 +135,7 @@ sudo docker compose exec webserver python src/manage.py document_llmindex rebuil
 
 لقياس سرعة النموذج على هذا السيرفر:
 ```bash
-sudo docker compose exec ollama ollama run gemma4:e4b --verbose "اكتب جملة واحدة عن الأرشفة"
+sudo docker compose exec ollama ollama run qwen3.5:4b --verbose "اكتب جملة واحدة عن الأرشفة"
 ```
 - **السرعة المقبولة:** `eval rate` فوق 5 tokens/s تقريباً.
 - **إن كانت أقل:** خفّض `AI_FAST_CONTEXT_CHARS` في `.env`، أو اطلب حزمة بنموذج أصغر.

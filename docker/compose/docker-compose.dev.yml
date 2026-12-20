@@ -250,7 +250,8 @@ services:
       - "--chromium-allow-list=file:///tmp/.*"
 
   tika:
-    image: docker.io/apache/tika:latest
+    # Not ":latest": Tika 4 dropped /tika/form/text, which the app calls.
+    image: docker.io/apache/tika:3.2.2.0
     restart: unless-stopped
 
 volumes:

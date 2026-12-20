@@ -44,6 +44,11 @@
                 "glob": "{pdf.worker.min.mjs,pdf.min.mjs}",
                 "input": "node_modules/pdfjs-dist/legacy/build/",
                 "output": "/assets/js/"
+              },
+              {
+                "glob": "*.bcmap",
+                "input": "node_modules/pdfjs-dist/cmaps/",
+                "output": "/assets/js/cmaps/"
               }
             ],
             "styles": [

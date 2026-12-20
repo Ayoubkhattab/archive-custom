@@ -1,7 +1,7 @@
 <div class="pngx-pdf-viewer position-relative h-100" [attr.data-state]="state" [attr.aria-busy]="state === 'loading' || state === 'rendering'">
   @if (pdfSrc) {
     <pdf-viewer class="h-100" [class.invisible]="state !== 'success'"
-      [src]="pdfSrc" [original-size]="originalSize" [show-borders]="showBorders" [show-all]="showAll"
+      [src]="pdfSrc" [c-maps-url]="cMapsUrl" [original-size]="originalSize" [show-borders]="showBorders" [show-all]="showAll"
       [render-text]="renderText" [page]="page" (pageChange)="pageChange.emit($event)"
       [zoom]="zoom" [zoom-scale]="zoomScale"
       (after-load-complete)="onLoadComplete($event)" (error)="onRenderError($event)">
