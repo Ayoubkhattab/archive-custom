@@ -251,7 +251,7 @@ services:
 
   tika:
     # Not ":latest": Tika 4 dropped /tika/form/text, which the app calls.
-    image: docker.io/apache/tika:3.2.2.0
+    image: docker.io/apache/tika:4.3.0-1
     restart: unless-stopped
 
 volumes:
