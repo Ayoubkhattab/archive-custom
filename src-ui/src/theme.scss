@@ -1,8 +1,8 @@
 @use "sass:color";
 @mixin paperless-green {
-  // Primary = Forest #428177
-  --pngx-primary: 168, 35%;
-  --pngx-primary-lightness: 38%;
+  // Primary = deep olive-forest #304a3d
+  --pngx-primary: 150, 21%;
+  --pngx-primary-lightness: 24%;
 }
 
 :root {
@@ -10,18 +10,18 @@
   --pngx-primary-text-contrast: #ffffff;
 
   --bs-primary: hsl(var(--pngx-primary), var(--pngx-primary-lightness));
+  --bs-primary-rgb: 48, 74, 61;
 
-  // 60% background
-  --pngx-bg-alt: #edebe0;
-  --pngx-bg-darker: #edebe0;
-  --pngx-bg-alt2: #edebe0;
-  --pngx-bg-disabled: #edebe0;
+  --pngx-bg-alt: #ecf0ec;
+  --pngx-bg-darker: #ecf0ec;
+  --pngx-bg-alt2: #e8eee8;
+  --pngx-bg-disabled: #f2f4f2;
 
   // borders
-  --bs-border-color: #b9a779;
+  --bs-border-color: #e3e8e3;
 
   // Primary variants
-  --pngx-primary-faded: #edebe0;
+  --pngx-primary-faded: #ecf0ec;
   --pngx-primary-lighten-10: hsl(var(--pngx-primary), calc(var(--pngx-primary-lightness) + 10%));
   --pngx-primary-lighten-30: hsl(var(--pngx-primary), calc(var(--pngx-primary-lightness) + 30%));
   --pngx-primary-darken-5: hsl(var(--pngx-primary), calc(var(--pngx-primary-lightness) - 5%));
@@ -29,28 +29,27 @@
   --pngx-primary-darken-18: hsl(var(--pngx-primary), calc(var(--pngx-primary-lightness) - 18%));
   --pngx-primary-darken-27: hsl(var(--pngx-primary), calc(var(--pngx-primary-lightness) - 27%));
 
-  // Accent 10%
-  --pngx-accent: #988561;
-  --pngx-success-darken-10: #988561;
+  // Accent: the gold of the emblem
+  --pngx-accent: #bfb184;
+  --pngx-success-darken-10: #5c7a5f;
 
-  // Danger = Deep Umber (distinct from the Golden Wheat accent above)
-  --bs-danger: #6b1f2a;
-  --bs-danger-rgb: 107, 31, 42;
+  --bs-danger: #a63d3d;
+  --bs-danger-rgb: 166, 61, 61;
 
   --pngx-focus-alpha: 0.3;
   --pngx-toast-max-width: 340px;
 
-  --bs-info: #edebe0;
-  --bs-info-rgb: 237, 235, 224;
+  --bs-info: #ecf0ec;
+  --bs-info-rgb: 236, 240, 236;
 
   @media screen and (min-width: 1024px) {
     --pngx-toast-max-width: 450px;
   }
 }
 
-$text-color-light-bg: #161616;
+$text-color-light-bg: #1b2a22;
 $text-color-dark-bg: #ffffff;
-$text-color-dark-bg-accent: #edebe0;
+$text-color-dark-bg-accent: #ecf0ec;
 
 .primary-light {
   --pngx-primary-text-contrast: #{$text-color-light-bg} !important;
@@ -67,6 +66,7 @@ $text-color-dark-bg-accent: #edebe0;
 // Dark mode
 @mixin paperless-green-dark-mode {
   --pngx-primary-lightness: 42%;
+  --bs-primary-rgb: 85, 130, 107;
   --bs-primary: hsl(var(--pngx-primary), var(--pngx-primary-lightness));
 }
 
@@ -74,32 +74,32 @@ $text-color-dark-bg-accent: #edebe0;
   color-scheme: dark;
 
   // Dark background
-  --pngx-bg-alt: #054239;
-  --pngx-bg-alt2: #054239;
-  --pngx-bg-darker: #002623;
-  --pngx-bg-disabled: #054239;
+  --pngx-bg-alt: #223229;
+  --pngx-bg-alt2: #223229;
+  --pngx-bg-darker: #1b2821;
+  --pngx-bg-disabled: #1b2821;
 
   --pngx-primary-text-contrast: #ffffff;
-  --bs-body-color: #ffffff;
-  --bs-secondary-color: #b9a779;
+  --bs-body-color: #e8ede9;
+  --bs-secondary-color: #a9b5ac;
 
-  --pngx-body-color-accent: #b9a779;
+  --pngx-body-color-accent: #cfc59c;
 
-  --bs-danger: #b23a49;
-  --bs-danger-rgb: 178, 58, 73;
+  --bs-danger: #c4585a;
+  --bs-danger-rgb: 196, 88, 90;
 
-  --bs-body-bg: #002623;
-  --bs-body-bg-rgb: 0, 38, 35;
+  --bs-body-bg: #111a15;
+  --bs-body-bg-rgb: 17, 26, 21;
 
-  --bs-light: #054239;
-  --bs-light-rgb: 5, 66, 57;
+  --bs-light: #223229;
+  --bs-light-rgb: 34, 50, 41;
 
-  --bs-info: #054239;
-  --bs-info-rgb: 5, 66, 57;
+  --bs-info: #223229;
+  --bs-info-rgb: 34, 50, 41;
 
-  --bs-border-color: #428177;
-  --bs-tertiary-bg: #002623;
-  --bs-dark-border-subtle: #002623;
+  --bs-border-color: #2f4237;
+  --bs-tertiary-bg: #111a15;
+  --bs-dark-border-subtle: #111a15;
   --bs-border-color-translucent: rgba(0, 0, 0, .175);
 
   .text-dark, .text-light {
@@ -325,11 +325,6 @@ $text-color-dark-bg-accent: #edebe0;
 [data-bs-theme="dark"] {
   body:not(.primary-light):not(.primary-dark) {
     @include paperless-green-dark-mode;
-
-    .navbar.bg-primary {
-      // navbar is og green in dark mode
-      @include paperless-green;
-    }
   }
 
   @include dark-mode;
@@ -342,15 +337,6 @@ $text-color-dark-bg-accent: #edebe0;
       // no custom theme color
       &:not(.primary-light):not(.primary-dark) {
         @include paperless-green-dark-mode;
-
-        .navbar.bg-primary {
-          // navbar is og green in dark mode
-          @include paperless-green;
-        }
-
-        .navbar.bg-primary .dropdown-menu {
-          @include paperless-green-dark-mode;
-        }
       }
 
       @include dark-mode;

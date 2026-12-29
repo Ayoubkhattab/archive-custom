@@ -30,8 +30,9 @@ echo "Redis is ready."
 # no privileges, so this works under no-new-privileges.)
 #
 # Three workers (see src/documents/routing.py):
-#   main   scans and images, and whatever else waits when it has a free slot
-#   fast   files that need no text recognition, so they never wait for a book
+#   main   scans, and whatever else waits when it has a free slot
+#   fast   files that need no text recognition, so they never wait for a book;
+#          after them pictures, until it is known whether they have text
 #   index  the AI index, which can only be changed by one task at a time
 start_worker() {
   local name=$1 queues=$2
@@ -41,8 +42,16 @@ start_worker() {
       --loglevel=info --without-mingle --without-gossip "$@" &
 }
 
-start_worker main urgent,fast,celery
-start_worker fast fast --concurrency "${PAPERLESS_FAST_TASK_WORKERS:-2}"
+# Files that need no text recognition: by the cores, unless a number is set.
+fast_workers="${PAPERLESS_FAST_TASK_WORKERS:-auto}"
+if [ "$fast_workers" = auto ]; then
+  fast_workers=$(($(nproc) / 6))
+  [ "$fast_workers" -lt 2 ] && fast_workers=2
+  [ "$fast_workers" -gt 8 ] && fast_workers=8
+fi
+
+start_worker main urgent,fast,pictures,celery
+start_worker fast fast,pictures --concurrency "$fast_workers"
 # Keeps the language model in memory while it runs, so not for longer than needed.
 start_worker index index --concurrency 1 --max-tasks-per-child 1
 

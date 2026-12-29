@@ -1083,7 +1083,7 @@ CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
 # started without "-Q" serves them all.
 CELERY_TASK_QUEUES = [
     Queue(name, Exchange(name, type="direct"), routing_key=name)
-    for name in ("urgent", "fast", "celery", "index")
+    for name in ("urgent", "fast", "pictures", "celery", "index")
 ]
 CELERY_TASK_ROUTES = ["documents.routing.route"]
 
@@ -1214,14 +1214,15 @@ def default_threads_per_worker(task_workers) -> int:
         return 1
 
 
-THREADS_PER_WORKER = int(os.getenv("PAPERLESS_THREADS_PER_WORKER") or 0) or (
-    auto_threads_per_worker(
-        multiprocessing.cpu_count(),
-        CELERY_WORKER_CONCURRENCY,
-        total_memory_gb(),
-    )
-    if _TASK_WORKERS_AUTO
-    else default_threads_per_worker(CELERY_WORKER_CONCURRENCY)
+# Unset: from the cores and the memory, also when the number of workers is set
+# by hand (worker_sizing.py). Upstream shared out the cores alone, which on a
+# server with many cores puts more pages in progress than the memory holds.
+THREADS_PER_WORKER = int(
+    os.getenv("PAPERLESS_THREADS_PER_WORKER") or 0,
+) or auto_threads_per_worker(
+    multiprocessing.cpu_count(),
+    CELERY_WORKER_CONCURRENCY,
+    total_memory_gb(),
 )
 
 ###############################################################################
@@ -1251,6 +1252,12 @@ CONSUMER_DELETE_DUPLICATES = __get_boolean("PAPERLESS_CONSUMER_DELETE_DUPLICATES
 CONSUMER_STORE_UNSUPPORTED: Final[bool] = __get_boolean(
     "PAPERLESS_CONSUMER_STORE_UNSUPPORTED",
     "YES",
+)
+
+# What a document is dated with when nobody says: "file" reads it from the
+# file (its properties, then its text), "upload" takes the day it arrived.
+CREATED_DATE_SOURCE: Final[str] = (
+    os.getenv("PAPERLESS_CREATED_DATE_SOURCE", "file").strip().lower()
 )
 
 # Classify a document by its file name and folders before looking at its text
@@ -1448,9 +1455,29 @@ OCR_OPTIMIZE: Final[int] = __get_int("PAPERLESS_OCR_OPTIMIZE", 0)
 # OCRmyPDF over it. It then gets no PDF/A copy; the original is shown instead.
 OCR_SKIP_TEXT_PDF: Final[bool] = __get_boolean("PAPERLESS_OCR_SKIP_TEXT_PDF", "NO")
 
+# Look quickly whether a picture has text at all, and store photographs as they
+# are instead of running OCRmyPDF over them (paperless_tesseract/picture_check.py).
+OCR_SKIP_PICTURES: Final[bool] = __get_boolean("PAPERLESS_OCR_SKIP_PICTURES", "NO")
+
 # Seconds Tesseract may spend on one page. A page over the limit is stored
 # without text, so this is generous (OCRmyPDF's default is 180).
 OCR_PAGE_TIMEOUT: Final[int] = __get_int("PAPERLESS_OCR_PAGE_TIMEOUT", 300)
+
+# Largest image a page is enlarged to by the DPI below. A4 at 300 DPI has 9
+# million pixels, A3 has 17; pages of enormous size would have hundreds.
+OCR_MAX_RENDER_PIXELS: Final[int] = __get_int(
+    "PAPERLESS_OCR_MAX_RENDER_PIXELS",
+    20_000_000,
+)
+
+# One Office file is converted at a time. One that is still not done after this
+# many seconds hangs LibreOffice and is stored without a PDF. Must be below
+# Gotenberg's --api-timeout.
+OFFICE_CONVERSION_LOCK = DATA_DIR / "office-conversion.lock"
+OFFICE_CONVERSION_HUNG_AFTER: Final[int] = __get_int(
+    "PAPERLESS_OFFICE_CONVERSION_HUNG_AFTER",
+    270,
+)
 
 # Minimum resolution pages are rasterised at for OCR (ocrmypdf --oversample).
 # Empty or 0 disables it.

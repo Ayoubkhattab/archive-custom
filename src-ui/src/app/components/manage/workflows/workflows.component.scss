@@ -1,4 +1,125 @@
-// hide caret on mobile dropdown
-.d-block.d-sm-none .dropdown-toggle::after {
-  display: none;
+.wf-toolbar .wf-search {
+  flex: 1 1 16rem;
+  max-width: 28rem;
+}
+
+.wf-off {
+  opacity: 0.7;
+}
+
+.wf-order {
+  display: inline-grid;
+  place-items: center;
+  width: 1.8rem;
+  height: 1.8rem;
+  border-radius: 50%;
+  font-size: 0.8rem;
+  font-weight: 700;
+  background: var(--pngx-active-tint);
+  color: var(--bs-primary);
+}
+
+.wf-name {
+  font-size: 1.1rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.wf-flow {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 0.75rem;
+  align-items: stretch;
+}
+
+.wf-step {
+  background: var(--pngx-surface-2);
+  border: 1px solid var(--pngx-hairline);
+  border-radius: var(--pngx-radius);
+  padding: 0.75rem 1rem;
+
+  h3 {
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: var(--bs-secondary-color);
+    margin-bottom: 0.5rem;
+  }
+}
+
+.wf-item {
+  display: flex;
+  gap: 0.6rem;
+
+  + .wf-item {
+    margin-top: 0.6rem;
+  }
+
+  > i-bs {
+    color: var(--bs-primary);
+  }
+
+  > div {
+    min-width: 0;
+  }
+}
+
+.wf-chip {
+  display: inline-block;
+  max-width: 100%;
+  padding: 0.1rem 0.55rem;
+  border-radius: var(--pngx-radius-pill);
+  background: var(--pngx-surface);
+  border: 1px solid var(--pngx-hairline);
+}
+
+// The arrow points along the reading direction.
+.wf-arrow {
+  align-self: center;
+  color: var(--bs-secondary-color);
+}
+
+:host-context([dir='ltr']) .wf-arrow {
+  transform: scaleX(-1);
+}
+
+.wf-hero {
+  color: var(--bs-primary);
+}
+
+.wf-lead {
+  max-width: 36rem;
+}
+
+.wf-how {
+  display: inline-block;
+  text-align: start;
+  margin: 0 auto;
+}
+
+.wf-presets {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+}
+
+.wf-preset {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  cursor: pointer;
+
+  i-bs {
+    color: var(--bs-primary);
+  }
+}
+
+@media (max-width: 767.98px) {
+  .wf-flow {
+    grid-template-columns: 1fr;
+  }
+
+  .wf-arrow {
+    justify-self: center;
+    transform: rotate(-90deg);
+  }
 }

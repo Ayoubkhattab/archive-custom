@@ -21,7 +21,10 @@
         <main class="auth-card">
             <header class="auth-header">
                 <h1 class="auth-brand">{% firstof APP_TITLE "أرشيف المعلومات" %}</h1>
+                <p class="auth-tagline">نظام أرشفة المستندات</p>
             </header>
+
+            <div class="auth-body">
 
             {% for message in messages %}
                 <div class="auth-alert auth-alert-{{ message.level_tag }}" role="alert">
@@ -56,6 +59,7 @@
             </form>
             {% block after_form_content %}
             {% endblock after_form_content %}
+            </div>
         </main>
     </body>
 </html>

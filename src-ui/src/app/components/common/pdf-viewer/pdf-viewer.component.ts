@@ -102,6 +102,12 @@ export class PdfViewerComponent implements OnChanges, OnDestroy {
   @Input() src: string
   @Input() password: string
   @Input() downloadUrl: string
+  /**
+   * Let PDF.js ask the server for the parts it needs (HTTP ranges) instead of
+   * downloading the whole file first: the first page of a large book shows
+   * after a few hundred KB.
+   */
+  @Input() progressive = false
   /** Inactivity timeout for the download, and timeout for rendering. */
   @Input() timeoutMs = 20000
 
@@ -130,7 +136,16 @@ export class PdfViewerComponent implements OnChanges, OnDestroy {
   errorKind: PdfErrorKind = null
   /** 0..100 while downloading, null when the size is unknown. */
   progress: number = null
-  pdfSrc: { data: Uint8Array; password?: string } = null
+  pdfSrc:
+    | { data: Uint8Array; password?: string }
+    | {
+        url: string
+        withCredentials: boolean
+        rangeChunkSize: number
+        disableAutoFetch: boolean
+        disableStream: boolean
+        password?: string
+      } = null
 
   private buffer: ArrayBuffer = null
   private pdf: PDFDocumentProxy = null
@@ -145,6 +160,8 @@ export class PdfViewerComponent implements OnChanges, OnDestroy {
 
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['src']) {
+      this.load()
+    } else if (changes['password'] && this.progressive && this.src) {
       this.load()
     } else if (changes['password'] && this.buffer) {
       this.render()
@@ -168,6 +185,19 @@ export class PdfViewerComponent implements OnChanges, OnDestroy {
       return
     }
     this.setState('loading')
+
+    if (this.progressive) {
+      this.pdfSrc = {
+        url: this.src,
+        withCredentials: true,
+        rangeChunkSize: 256 * 1024,
+        disableAutoFetch: true,
+        disableStream: true,
+        password: this.password || undefined,
+      }
+      this.watchForStall()
+      return
+    }
 
     this.request = this.http
       .get(this.src, {
@@ -226,12 +256,27 @@ export class PdfViewerComponent implements OnChanges, OnDestroy {
       data: new Uint8Array(this.buffer.slice(0)),
       password: this.password || undefined,
     }
+    this.watchForStall()
+  }
+
+  private watchForStall(): void {
+    this.clearRenderTimer()
     this.zone.runOutsideAngular(() => {
       this.renderTimer = setTimeout(
         () => this.zone.run(() => this.fail('timeout')),
         this.timeoutMs
       )
     })
+  }
+
+  /** Only reported when PDF.js does the download itself. */
+  onProgress(event: { loaded: number; total?: number }): void {
+    if (!this.progressive || this.state !== 'loading') return
+    this.progress = event?.total
+      ? Math.min(100, Math.round((100 * event.loaded) / event.total))
+      : null
+    this.watchForStall()
+    this.cdr.markForCheck()
   }
 
   onLoadComplete(pdf: PDFDocumentProxy): void {
@@ -259,7 +304,9 @@ export class PdfViewerComponent implements OnChanges, OnDestroy {
         ? 'corrupted'
         : name === 'MissingPDFException'
           ? 'not_found'
-          : 'unknown'
+          : name === 'UnexpectedResponseException'
+            ? errorKindForStatus(error.status)
+            : 'unknown'
     )
   }
 

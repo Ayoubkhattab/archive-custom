@@ -596,6 +596,10 @@ class SharedMetadataSerializer(serializers.Serializer):
         allow_null=True,
         required=False,
     )
+    skip_ocr = serializers.BooleanField(required=False)
+    created_on_upload = serializers.BooleanField(required=False)
+    # One date for all of them.
+    created = serializers.DateField(required=False, allow_null=True)
     # One query for all of them.
     tags = serializers.ListField(
         child=serializers.IntegerField(),
@@ -618,7 +622,11 @@ class SharedMetadataSerializer(serializers.Serializer):
     def validate(self, attrs):
         # As stored in FolderImport.metadata.
         return {
-            key: value.pk if hasattr(value, "pk") else value
+            key: value.pk
+            if hasattr(value, "pk")
+            else value.isoformat()
+            if hasattr(value, "isoformat")
+            else value
             for key, value in attrs.items()
             if value
         }

@@ -13,10 +13,16 @@ import {
   HostListener,
   inject,
   OnInit,
+  signal,
   ViewChild,
 } from '@angular/core'
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop'
-import { ActivatedRoute, Router, RouterModule } from '@angular/router'
+import {
+  ActivatedRoute,
+  NavigationEnd,
+  Router,
+  RouterModule,
+} from '@angular/router'
 import {
   NgbCollapseModule,
   NgbDropdownModule,
@@ -27,8 +33,9 @@ import {
 import { NgxBootstrapIconsModule } from 'ngx-bootstrap-icons'
 import { TourNgBootstrapModule } from 'ngx-ui-tour-ng-bootstrap'
 import { Observable } from 'rxjs'
-import { first } from 'rxjs/operators'
+import { filter, first } from 'rxjs/operators'
 import { Document } from 'src/app/data/document'
+import { getPageMeta } from 'src/app/data/page-meta'
 import { SavedView } from 'src/app/data/saved-view'
 import { SETTINGS_KEYS } from 'src/app/data/ui-settings'
 import { IfPermissionsDirective } from 'src/app/directives/if-permissions.directive'
@@ -62,7 +69,7 @@ import { DocumentDetailComponent } from '../document-detail/document-detail.comp
 import { ComponentWithPermissions } from '../with-permissions/with-permissions.component'
 import { GlobalSearchComponent } from './global-search/global-search.component'
 import { ToastsDropdownComponent } from './toasts-dropdown/toasts-dropdown.component'
-import { LogoComponent } from "../common/logo/logo.component";
+import { TopbarClockComponent } from './topbar-clock/topbar-clock.component'
 
 @Component({
   selector: 'pngx-app-frame',
@@ -84,7 +91,7 @@ import { LogoComponent } from "../common/logo/logo.component";
     NgxBootstrapIconsModule,
     DragDropModule,
     TourNgBootstrapModule,
-    LogoComponent
+    TopbarClockComponent,
 ],
 })
 export class AppFrameComponent
@@ -112,6 +119,31 @@ export class AppFrameComponent
 
   slimSidebarAnimating: boolean = false
 
+  readonly pageMeta = signal(getPageMeta(this.router.url))
+
+  get appName(): string {
+    return this.customAppTitle?.length
+      ? this.customAppTitle
+      : environment.appTitle
+  }
+
+  get roleName(): string {
+    return this.permissionsService.isAdmin()
+      ? $localize`:@@role.admin:System administrator`
+      : $localize`:@@role.user:User`
+  }
+
+  get userInitial(): string {
+    return this.settingsService.displayName?.trim().charAt(0) ?? ''
+  }
+
+  get customLogo(): string {
+    const logo = this.settingsService.get(SETTINGS_KEYS.APP_LOGO)
+    return logo?.length
+      ? environment.apiBaseUrl.replace(/\/api\/$/, logo)
+      : null
+  }
+
   constructor() {
     super()
     const permissionsService = this.permissionsService
@@ -129,6 +161,13 @@ export class AppFrameComponent
   }
 
   ngOnInit(): void {
+    this.router.events
+      .pipe(
+        filter((event) => event instanceof NavigationEnd),
+        takeUntilDestroyed(this.destroyRef)
+      )
+      .subscribe(() => this.pageMeta.set(getPageMeta(this.router.url)))
+
     this.hotKeyService
       .addShortcut({
         keys: 'control.k',

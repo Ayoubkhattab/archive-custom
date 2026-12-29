@@ -34,11 +34,11 @@ import { WidgetFrameComponent } from '../widget-frame/widget-frame.component'
 Chart.register(...registerables)
 
 // Brand palette (Syrian identity), matching the activity widget.
-const COLOR_FOREST = '#428177'
-const COLOR_FOREST_DARK = '#054239'
-const COLOR_GOLD = '#988561'
-const COLOR_GOLD_LIGHT = '#b9a779'
-const COLOR_UMBER = '#6b1f2a'
+const COLOR_FOREST = '#304a3d'
+const COLOR_FOREST_DARK = '#2f4739'
+const COLOR_GOLD = '#8d8159'
+const COLOR_GOLD_LIGHT = '#bfb184'
+const COLOR_UMBER = '#a63d3d'
 const COLOR_CHARCOAL = '#3d3a3b'
 
 /** Categorical series for the type/classification doughnuts. */
@@ -377,7 +377,7 @@ export class CorrespondenceAnalyticsWidgetComponent
             label: $localize`Received`,
             data: points.map((p) => p.received),
             borderColor: COLOR_FOREST,
-            backgroundColor: 'rgba(66,129,119,.15)',
+            backgroundColor: 'rgba(48,74,61,.15)',
             fill: true,
             tension: 0.3,
             pointRadius: 2,
@@ -386,7 +386,7 @@ export class CorrespondenceAnalyticsWidgetComponent
             label: $localize`Sent`,
             data: points.map((p) => p.sent),
             borderColor: COLOR_GOLD,
-            backgroundColor: 'rgba(152,133,97,.15)',
+            backgroundColor: 'rgba(141,129,89,.15)',
             fill: true,
             tension: 0.3,
             pointRadius: 2,
@@ -395,7 +395,7 @@ export class CorrespondenceAnalyticsWidgetComponent
             label: $localize`Uploaded`,
             data: points.map((p) => p.uploaded),
             borderColor: COLOR_UMBER,
-            backgroundColor: 'rgba(107,31,42,.12)',
+            backgroundColor: 'rgba(166,61,61,.12)',
             fill: true,
             tension: 0.3,
             pointRadius: 2,

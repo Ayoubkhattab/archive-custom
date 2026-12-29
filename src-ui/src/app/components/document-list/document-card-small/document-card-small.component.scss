@@ -77,9 +77,71 @@ a {
 }
 
 .tags {
-  top: .2rem;
-  inset-inline-end: 0;
-  max-width: 80%;
-  row-gap: .2rem;
+  row-gap: .25rem;
   line-height: 1;
+  font-size: .85rem;
+}
+
+.doc-img-container {
+  position: relative;
+  overflow: hidden;
+  cursor: pointer;
+  background-color: var(--pngx-surface-2);
+}
+
+.doc-img {
+  transition: transform var(--pngx-duration-slow) var(--pngx-ease);
+}
+
+.pngx-tile:hover .doc-img {
+  transform: scale(1.04);
+}
+
+.file-type {
+  position: absolute;
+  bottom: .5rem;
+  inset-inline-end: .5rem;
+  padding: .15rem .5rem;
+  border-radius: var(--pngx-radius-sm);
+  font-size: .7rem;
+  font-weight: 700;
+  letter-spacing: .03em;
+  color: #fff;
+  background: #5b6b7a;
+  box-shadow: var(--pngx-shadow-sm);
+  direction: ltr;
+
+  &[data-kind='pdf'] { background: #b3403a; }
+  &[data-kind='image'] { background: #2f7d6b; }
+  &[data-kind='video'] { background: #6a4c93; }
+  &[data-kind='audio'] { background: #a86b1f; }
+  &[data-kind='sheet'] { background: #2e7d46; }
+  &[data-kind='text'] { background: #2f5f9e; }
+}
+
+.tile-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: .95rem;
+  font-weight: 600;
+  line-height: 1.45;
+  min-height: 2.9em;
+  overflow-wrap: anywhere;
+  // Arabic and Latin names are each cut at their own end.
+  unicode-bidi: plaintext;
+}
+
+.tile-actions .btn {
+  border-color: transparent;
+  border-top-color: var(--pngx-hairline);
+  border-radius: 0 !important;
+  padding-block: .4rem;
+}
+
+:host ::ng-deep .tile-actions pngx-preview-popup > .btn {
+  border-color: transparent;
+  border-top-color: var(--pngx-hairline);
+  border-radius: 0;
 }

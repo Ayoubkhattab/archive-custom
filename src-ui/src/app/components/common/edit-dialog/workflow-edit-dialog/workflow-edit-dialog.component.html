@@ -19,10 +19,15 @@
         <pngx-input-switch i18n-title title="Enabled" formControlName="enabled" [error]="error?.enabled"></pngx-input-switch>
       </div>
     </div>
+    @if (summary.when && summary.then) {
+      <div class="alert alert-secondary py-2 px-3 small" role="status">
+        <strong i18n="@@wf.when">When</strong> {{ summary.when }}&ngsp;<span class="mx-2" aria-hidden="true">←</span>&ngsp;<strong i18n="@@wf.then">Then</strong> {{ summary.then }}
+      </div>
+    }
     <div ngbAccordion>
-      <div ngbAccordionItem>
+      <div ngbAccordionItem [collapsed]="false">
         <h2 ngbAccordionHeader>
-          <button ngbAccordionButton i18n>Triggers</button>
+          <button ngbAccordionButton><span class="wf-num">1</span><ng-container i18n>Triggers</ng-container></button>
         </h2>
         <div ngbAccordionCollapse>
           <div ngbAccordionBody>
@@ -62,9 +67,9 @@
           </div>
         </div>
       </div>
-      <div ngbAccordionItem>
+      <div ngbAccordionItem [collapsed]="false">
         <h2 ngbAccordionHeader>
-          <button class="btn-lg" ngbAccordionButton i18n>Actions</button>
+          <button class="btn-lg" ngbAccordionButton><span class="wf-num">2</span><ng-container i18n>Actions</ng-container></button>
         </h2>
         <div ngbAccordionCollapse>
           <div ngbAccordionBody>

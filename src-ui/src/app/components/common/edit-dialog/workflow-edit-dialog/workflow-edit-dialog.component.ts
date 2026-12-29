@@ -488,6 +488,23 @@ export class WorkflowEditDialogComponent
     })
   }
 
+  /** What is being built, in one line. */
+  get summary(): { when: string; then: string } {
+    const value = this.objectForm.value
+    const names = (items: any[], name: (type: any) => string) =>
+      [...new Set((items ?? []).map((item) => name(item?.type)))]
+        .filter(Boolean)
+        .join('، ')
+    return {
+      when: names(value.triggers, (type) =>
+        this.getTriggerTypeOptionName(type)
+      ),
+      then: names(value.actions, (type) =>
+        WORKFLOW_ACTION_OPTIONS.find((o) => o.id === type)?.name
+      ),
+    }
+  }
+
   getMatchingAlgorithms() {
     // No auto matching
     return TRIGGER_MATCHING_ALGORITHMS

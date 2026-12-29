@@ -8,6 +8,8 @@ from django.conf import settings
 from PIL import Image
 
 from documents.parsers import PROTECTED
+from documents.page_size import capped_dpi
+from documents.page_size import largest_page_inches
 from documents.parsers import DocumentParser
 from documents.parsers import ParseError
 from documents.parsers import make_thumbnail_from_pdf
@@ -20,6 +22,7 @@ from paperless.models import ArchiveFileChoices
 from paperless.models import CleanChoices
 from paperless.models import ModeChoices
 from paperless_tesseract import ocr_progress
+from paperless_tesseract.picture_check import picture_has_text
 
 # What ocrmypdf writes to the sidecar for pages it did not OCR, e.g.
 # "[OCR skipped on page 2]" or "[OCR skipped on page(s) 4-6]".
@@ -390,7 +393,17 @@ class RasterisedDocumentParser(DocumentParser):
         # Tesseract reads Arabic well at ~300 DPI: joined letters and dots
         # blur together below that. Only low-resolution pages are upscaled.
         if settings.OCR_OVERSAMPLE_DPI:
-            ocrmypdf_args["oversample"] = settings.OCR_OVERSAMPLE_DPI
+            dpi = settings.OCR_OVERSAMPLE_DPI
+            if mime_type == "application/pdf":
+                # A page of enormous size would become an image of hundreds of
+                # megapixels: many GB of memory, and no more detail than the
+                # scan holds. Images in the file keep their own resolution.
+                dpi = capped_dpi(
+                    largest_page_inches(input_file),
+                    dpi,
+                    settings.OCR_MAX_RENDER_PIXELS,
+                )
+            ocrmypdf_args["oversample"] = dpi
 
         if settings.OCR_THRESHOLDING:
             ocrmypdf_args["tesseract_thresholding"] = settings.OCR_THRESHOLDING
@@ -433,6 +446,16 @@ class RasterisedDocumentParser(DocumentParser):
         else:
             text_original = None
             original_has_text = False
+
+        if self.skip_ocr:
+            # A text layer that is there costs nothing to keep.
+            usable = text_original and not looks_garbled(
+                text_original,
+                expect_arabic="ara" in (self.settings.language or "").split("+"),
+            )
+            self.log.info("Stored without text recognition, as asked.")
+            self.text = text_original if usable else ""
+            return
 
         # A text layer made from fonts without a Unicode mapping is common in
         # Arabic PDFs. Skipping OCR because "the page has text" would store
@@ -478,6 +501,21 @@ class RasterisedDocumentParser(DocumentParser):
             self.text = text_original
             return
 
+        if (
+            settings.OCR_SKIP_PICTURES
+            and self.is_image(mime_type)
+            and self.settings.mode in {ModeChoices.SKIP, ModeChoices.SKIP_NO_ARCHIVE}
+        ):
+            if self.picture_has_text is None:
+                self.picture_has_text = picture_has_text(
+                    document_path,
+                    self.settings.language,
+                )
+            if not self.picture_has_text:
+                self.log.info("A picture without text, no text recognition needed.")
+                self.text = ""
+                return
+
         # Either no text was in the original or there should be an archive
         # file created, so OCR the file and create an archive with any
         # text located via OCR
@@ -502,8 +540,24 @@ class RasterisedDocumentParser(DocumentParser):
         try:
             self.log.debug(f"Calling OCRmyPDF with args: {args}")
             # Positional: ocrmypdf 17 renamed this parameter to input_file_or_options.
-            with ocr_progress.report_to(self.progress):
-                ocrmypdf.ocr(args.pop("input_file"), **args)
+            input_file = args.pop("input_file")
+            try:
+                with ocr_progress.report_to(self.progress):
+                    ocrmypdf.ocr(input_file, **args)
+            except Exception as e:
+                # Cleaning is a nicety: one page it can't handle must not cost
+                # the text of the whole book.
+                if "unpaper" not in str(e) or not (
+                    args.get("clean") or args.get("clean_final")
+                ):
+                    raise
+                self.log.warning(f"Cleaning failed, reading without it: {e}")
+                args.pop("clean", None)
+                args.pop("clean_final", None)
+                archive_path.unlink(missing_ok=True)
+                sidecar_file.unlink(missing_ok=True)
+                with ocr_progress.report_to(self.progress):
+                    ocrmypdf.ocr(input_file, **args)
 
             if self.settings.skip_archive_file != ArchiveFileChoices.ALWAYS:
                 self.archive_path = archive_path

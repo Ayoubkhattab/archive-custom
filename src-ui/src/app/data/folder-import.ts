@@ -18,6 +18,9 @@ export interface SharedMetadata {
   classification?: number | null
   storage_path?: number | null
   tags?: number[]
+  skip_ocr?: boolean
+  created_on_upload?: boolean
+  created?: string | null
 }
 
 export interface FolderImportOptions {

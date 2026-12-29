@@ -103,7 +103,7 @@ def preview_etag(request, pk: int) -> str | None:
             "original" in request.query_params
             and request.query_params["original"] == "true"
         )
-        return doc.checksum if use_original else doc.archive_checksum
+        return doc.checksum if use_original else doc.archive_checksum or doc.checksum
     except Document.DoesNotExist:  # pragma: no cover
         return None
     return None

@@ -148,6 +148,24 @@ def claim(task_id: str | None) -> bool:
     )
 
 
+def hand_over(
+    task_id: str,
+    input_doc: ConsumableDocument,
+    overrides: DocumentMetadataOverrides,
+    queue: str,
+) -> None:
+    """Lets another queue's worker go on with a file this one has claimed."""
+    from documents.tasks import consume_file
+
+    PaperlessTask.objects.filter(task_id=task_id).update(
+        claimed=False,
+        status=states.PENDING,
+        date_started=None,
+        queue=queue,
+    )
+    consume_file.apply_async((input_doc, overrides), task_id=task_id, queue=queue)
+
+
 def _cancel_key(task_id: str) -> str:
     return f"consume-cancel:{task_id}"
 
@@ -423,7 +441,7 @@ def _rescue_one(task: PaperlessTask) -> bool:
             return False
         input_doc, overrides = load_arguments(task.arguments)
         input_doc.batch = _batch_of(task)
-        _publish(task, input_doc, overrides, queue_for(input_doc))
+        _publish(task, input_doc, overrides, queue_for(input_doc, overrides))
         return True
     # The consumer removes the file in the moment the document is stored.
     stored = folder_import.stored_document(item_id)
@@ -586,7 +604,7 @@ def retry(tasks: Iterable[PaperlessTask]) -> int:
             continue
         cache.delete(_cancel_key(task.task_id))
         input_doc, overrides = load_arguments(task.arguments)
-        _publish(task, input_doc, overrides, queue_for(input_doc))
+        _publish(task, input_doc, overrides, queue_for(input_doc, overrides))
         count += 1
     return count
 

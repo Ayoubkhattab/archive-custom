@@ -1,0 +1,158 @@
+// Finishing touches for buttons, dialogs and controls, on top of the design
+// system. Loaded last from `_app-styles.scss`.
+
+// Buttons: they answer the pointer and the press.
+.btn:not(.btn-link):not(.btn-close) {
+  &:hover:not(:disabled) {
+    transform: translateY(-1px);
+  }
+
+  &:active:not(:disabled) {
+    transform: translateY(0) scale(0.97);
+    box-shadow: none;
+  }
+}
+
+// Grouped buttons must stay in one line.
+.btn-group > .btn,
+.input-group > .btn {
+  &:hover:not(:disabled),
+  &:active:not(:disabled) {
+    transform: none;
+  }
+}
+
+.btn:disabled {
+  cursor: not-allowed;
+}
+
+.btn-danger:hover:not(:disabled) {
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--bs-danger) 40%, transparent);
+}
+
+// Dialogs.
+.modal-header {
+  padding: 1rem 1.5rem;
+
+  .btn-close {
+    box-sizing: border-box;
+    width: 2.25rem;
+    height: 2.25rem;
+    padding: 0.625rem;
+    border-radius: var(--pngx-radius-pill);
+
+    &:hover {
+      background-color: var(--pngx-hover-tint);
+    }
+  }
+}
+
+.modal-body {
+  padding: 1.25rem 1.5rem;
+}
+
+.modal-footer {
+  padding: 0.875rem 1.5rem;
+  background-color: var(--pngx-surface-2);
+
+  .btn:not(.btn-sm) {
+    min-width: 6.5rem;
+  }
+}
+
+.modal-backdrop.show {
+  backdrop-filter: blur(3px);
+}
+
+.modal.fade .modal-dialog {
+  transition: transform var(--pngx-duration) var(--pngx-ease);
+}
+
+@media (min-width: 576px) {
+  .modal.fade .modal-dialog {
+    transform: translateY(12px) scale(0.98);
+  }
+
+  .modal.show .modal-dialog {
+    transform: none;
+  }
+}
+
+// Controls.
+.form-switch .form-check-input {
+  width: 2.5em;
+  height: 1.3em;
+  cursor: pointer;
+}
+
+.progress {
+  border-radius: var(--pngx-radius-pill);
+
+  .progress-bar {
+    transition: width var(--pngx-duration-slow) var(--pngx-ease);
+  }
+}
+
+// Dialogs that only fade when motion is not wanted.
+@media (prefers-reduced-motion: reduce) {
+  .btn:not(.btn-link):not(.btn-close):hover:not(:disabled) {
+    transform: none;
+  }
+}
+
+// Document tiles.
+.pngx-tile {
+  border-color: var(--pngx-hairline);
+  box-shadow: var(--pngx-shadow-sm);
+  transition:
+    transform var(--pngx-duration) var(--pngx-ease),
+    box-shadow var(--pngx-duration) var(--pngx-ease),
+    border-color var(--pngx-duration) var(--pngx-ease);
+
+  &:hover {
+    transform: translateY(-3px);
+    border-color: color-mix(in srgb, var(--bs-primary) 35%, transparent);
+  }
+}
+
+// Search and filters: one panel, a large search field, filters as pills.
+pngx-filter-editor > .row {
+  padding: .75rem;
+  margin-inline: 0;
+  background: var(--pngx-surface);
+  border: 1px solid var(--pngx-hairline);
+  border-radius: var(--pngx-radius-lg);
+  box-shadow: var(--pngx-shadow-sm);
+
+  > [class^='col'] {
+    min-width: min(100%, 20rem);
+  }
+
+  .input-group {
+    min-height: 2.6rem;
+
+    > .form-control,
+    > .form-select,
+    > .dropdown > .btn {
+      font-size: .95rem;
+      min-height: 2.6rem;
+    }
+  }
+
+  pngx-filterable-dropdown,
+  pngx-dates-dropdown,
+  pngx-custom-fields-query-dropdown,
+  pngx-permissions-filter-dropdown {
+    .dropdown > .btn,
+    .btn-group > .btn {
+      border-radius: var(--pngx-radius-pill);
+      padding: .4rem .9rem;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pngx-tile:hover {
+    transform: none;
+  }
+}

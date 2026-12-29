@@ -5070,7 +5070,7 @@
           <context context-type="sourcefile">src/app/components/manage/workflows/workflows.component.html</context>
           <context context-type="linenumber">20</context>
         </context-group>
-        <target state="translated">المشغلات</target>
+        <target state="translated">متى يبدأ</target>
       </trans-unit>
       <trans-unit id="2033923486957762916" datatype="html">
         <source>Trigger Workflow On:</source>
@@ -5626,7 +5626,7 @@
           <context context-type="sourcefile">src/app/components/common/edit-dialog/workflow-edit-dialog/workflow-edit-dialog.component.ts</context>
           <context context-type="linenumber">109</context>
         </context-group>
-        <target state="translated">بدأ الاستهلاك</target>
+        <target state="translated">عند استلام ملف</target>
       </trans-unit>
       <trans-unit id="7858311467093621703" datatype="html">
         <source>Document Added</source>
@@ -5634,7 +5634,7 @@
           <context context-type="sourcefile">src/app/components/common/edit-dialog/workflow-edit-dialog/workflow-edit-dialog.component.ts</context>
           <context context-type="linenumber">113</context>
         </context-group>
-        <target state="translated">تم إضافة المستند</target>
+        <target state="translated">عند إضافة مستند</target>
       </trans-unit>
       <trans-unit id="7955486237346046731" datatype="html">
         <source>Document Updated</source>
@@ -5642,7 +5642,7 @@
           <context context-type="sourcefile">src/app/components/common/edit-dialog/workflow-edit-dialog/workflow-edit-dialog.component.ts</context>
           <context context-type="linenumber">117</context>
         </context-group>
-        <target state="translated">تم تحديث المستند</target>
+        <target state="translated">عند تعديل مستند</target>
       </trans-unit>
       <trans-unit id="9172233176401579786" datatype="html">
         <source>Scheduled</source>
@@ -5650,7 +5650,7 @@
           <context context-type="sourcefile">src/app/components/common/edit-dialog/workflow-edit-dialog/workflow-edit-dialog.component.ts</context>
           <context context-type="linenumber">121</context>
         </context-group>
-        <target state="translated">مجدول</target>
+        <target state="translated">بموعد مجدول</target>
       </trans-unit>
       <trans-unit id="5502398334173581061" datatype="html">
         <source>Assignment</source>
@@ -5658,7 +5658,7 @@
           <context context-type="sourcefile">src/app/components/common/edit-dialog/workflow-edit-dialog/workflow-edit-dialog.component.ts</context>
           <context context-type="linenumber">128</context>
         </context-group>
-        <target state="translated">الواجبات</target>
+        <target state="translated">تعيين</target>
       </trans-unit>
       <trans-unit id="6234812824772766804" datatype="html">
         <source>Removal</source>
@@ -5666,7 +5666,7 @@
           <context context-type="sourcefile">src/app/components/common/edit-dialog/workflow-edit-dialog/workflow-edit-dialog.component.ts</context>
           <context context-type="linenumber">132</context>
         </context-group>
-        <target state="translated">الإزالة</target>
+        <target state="translated">إزالة</target>
       </trans-unit>
       <trans-unit id="4206419737792796794" datatype="html">
         <source>Webhook</source>
@@ -14425,6 +14425,290 @@
       <trans-unit id="upload.waitingToRetry" datatype="html">
         <source>The server was busy. The file is tried again by itself...</source>
         <target state="translated">كان الخادم مشغولاً. ستُعاد معالجة الملف تلقائياً...</target>
+      </trans-unit>
+      <trans-unit id="page.dashboard.title" datatype="html">
+        <source>Dashboard</source>
+        <target state="translated">لوحة التحكم</target>
+      </trans-unit>
+      <trans-unit id="page.dashboard.description" datatype="html">
+        <source>An overview of the archive.</source>
+        <target state="translated">نظرة عامة على الأرشيف.</target>
+      </trans-unit>
+      <trans-unit id="page.documents.title" datatype="html">
+        <source>Documents</source>
+        <target state="translated">المستندات</target>
+      </trans-unit>
+      <trans-unit id="page.documents.description" datatype="html">
+        <source>Browse, filter and manage the archived documents.</source>
+        <target state="translated">تصفّح المستندات المؤرشفة وفلترتها وإدارتها.</target>
+      </trans-unit>
+      <trans-unit id="page.uploads.description" datatype="html">
+        <source>Follow files being archived.</source>
+        <target state="translated">تابع الملفات أثناء أرشفتها.</target>
+      </trans-unit>
+      <trans-unit id="page.folders.description" datatype="html">
+        <source>Browse documents by folder.</source>
+        <target state="translated">تصفّح المستندات حسب المجلدات.</target>
+      </trans-unit>
+      <trans-unit id="page.ai.title" datatype="html">
+        <source>AI chat</source>
+        <target state="translated">محادثة الذكاء الاصطناعي</target>
+      </trans-unit>
+      <trans-unit id="page.ai.description" datatype="html">
+        <source>Ask questions about your documents.</source>
+        <target state="translated">اسأل عن مستنداتك.</target>
+      </trans-unit>
+      <trans-unit id="page.tags.title" datatype="html">
+        <source>Tags</source>
+        <target state="translated">الوسوم</target>
+      </trans-unit>
+      <trans-unit id="page.tags.description" datatype="html">
+        <source>Manage the tags used to classify documents.</source>
+        <target state="translated">إدارة الوسوم المستخدمة في تصنيف المستندات.</target>
+      </trans-unit>
+      <trans-unit id="page.documentTypes.title" datatype="html">
+        <source>Document types</source>
+        <target state="translated">أنواع المستندات</target>
+      </trans-unit>
+      <trans-unit id="page.documentTypes.description" datatype="html">
+        <source>Manage the kinds of documents in the archive.</source>
+        <target state="translated">إدارة أنواع المستندات في الأرشيف.</target>
+      </trans-unit>
+      <trans-unit id="page.correspondents.title" datatype="html">
+        <source>Correspondents</source>
+        <target state="translated">جهات المراسلة</target>
+      </trans-unit>
+      <trans-unit id="page.correspondents.description" datatype="html">
+        <source>Manage the parties documents come from or go to.</source>
+        <target state="translated">إدارة الجهات الواردة منها المستندات أو الصادرة إليها.</target>
+      </trans-unit>
+      <trans-unit id="page.storagePaths.title" datatype="html">
+        <source>Storage paths</source>
+        <target state="translated">مسارات التخزين</target>
+      </trans-unit>
+      <trans-unit id="page.storagePaths.description" datatype="html">
+        <source>Manage where document files are stored.</source>
+        <target state="translated">إدارة أماكن حفظ ملفات المستندات.</target>
+      </trans-unit>
+      <trans-unit id="page.customFields.title" datatype="html">
+        <source>Custom fields</source>
+        <target state="translated">الحقول المخصصة</target>
+      </trans-unit>
+      <trans-unit id="page.customFields.description" datatype="html">
+        <source>Define additional fields for documents.</source>
+        <target state="translated">تعريف حقول إضافية للمستندات.</target>
+      </trans-unit>
+      <trans-unit id="page.savedViews.title" datatype="html">
+        <source>Saved views</source>
+        <target state="translated">طرق العرض المحفوظة</target>
+      </trans-unit>
+      <trans-unit id="page.savedViews.description" datatype="html">
+        <source>Manage your saved searches and views.</source>
+        <target state="translated">إدارة عمليات البحث وطرق العرض المحفوظة.</target>
+      </trans-unit>
+      <trans-unit id="page.workflows.title" datatype="html">
+        <source>Workflows</source>
+        <target state="translated">سير العمل</target>
+      </trans-unit>
+      <trans-unit id="page.workflows.description" datatype="html">
+        <source>Automate how documents are processed.</source>
+        <target state="translated">أتمتة معالجة المستندات.</target>
+      </trans-unit>
+      <trans-unit id="page.mail.title" datatype="html">
+        <source>Mail</source>
+        <target state="translated">البريد</target>
+      </trans-unit>
+      <trans-unit id="page.mail.description" datatype="html">
+        <source>Manage mail accounts and rules.</source>
+        <target state="translated">إدارة حسابات البريد وقواعده.</target>
+      </trans-unit>
+      <trans-unit id="page.trash.title" datatype="html">
+        <source>Trash</source>
+        <target state="translated">سلة المهملات</target>
+      </trans-unit>
+      <trans-unit id="page.trash.description" datatype="html">
+        <source>Restore or permanently delete documents.</source>
+        <target state="translated">استعادة المستندات أو حذفها نهائياً.</target>
+      </trans-unit>
+      <trans-unit id="page.settings.title" datatype="html">
+        <source>Settings</source>
+        <target state="translated">الإعدادات</target>
+      </trans-unit>
+      <trans-unit id="page.settings.description" datatype="html">
+        <source>Adjust how the application looks and behaves.</source>
+        <target state="translated">ضبط مظهر التطبيق وسلوكه.</target>
+      </trans-unit>
+      <trans-unit id="page.config.title" datatype="html">
+        <source>Configuration</source>
+        <target state="translated">التهيئة</target>
+      </trans-unit>
+      <trans-unit id="page.config.description" datatype="html">
+        <source>System-wide configuration.</source>
+        <target state="translated">إعدادات النظام العامة.</target>
+      </trans-unit>
+      <trans-unit id="page.users.title" datatype="html">
+        <source>Users &amp; Groups</source>
+        <target state="translated">المستخدمون والمجموعات</target>
+      </trans-unit>
+      <trans-unit id="page.users.description" datatype="html">
+        <source>Manage system users and their permissions.</source>
+        <target state="translated">إدارة مستخدمي النظام وصلاحياتهم.</target>
+      </trans-unit>
+      <trans-unit id="page.tasks.title" datatype="html">
+        <source>File tasks</source>
+        <target state="translated">مهام الملفات</target>
+      </trans-unit>
+      <trans-unit id="page.tasks.description" datatype="html">
+        <source>Follow background file processing.</source>
+        <target state="translated">متابعة معالجة الملفات في الخلفية.</target>
+      </trans-unit>
+      <trans-unit id="page.logs.title" datatype="html">
+        <source>Logs</source>
+        <target state="translated">السجلات</target>
+      </trans-unit>
+      <trans-unit id="page.logs.description" datatype="html">
+        <source>Read the application logs.</source>
+        <target state="translated">قراءة سجلات التطبيق.</target>
+      </trans-unit>
+      <trans-unit id="app.tagline" datatype="html">
+        <source>Document archiving system</source>
+        <target state="translated">نظام أرشفة المستندات</target>
+      </trans-unit>
+      <trans-unit id="page.breadcrumb" datatype="html">
+        <source>Breadcrumb</source>
+        <target state="translated">مسار التنقل</target>
+      </trans-unit>
+      <trans-unit id="page.breadcrumb.home" datatype="html">
+        <source>Home</source>
+        <target state="translated">الرئيسية</target>
+      </trans-unit>
+      <trans-unit id="role.admin" datatype="html">
+        <source>System administrator</source>
+        <target state="translated">مسؤول النظام</target>
+      </trans-unit>
+      <trans-unit id="role.user" datatype="html">
+        <source>User</source>
+        <target state="translated">مستخدم</target>
+      </trans-unit>
+      <trans-unit id="folder.import.useOcr" datatype="html">
+        <source>Read the text of scans and pictures (OCR)</source>
+        <target>قراءة نصوص الملفات الممسوحة والصور (OCR)</target>
+      </trans-unit>
+      <trans-unit id="folder.import.useOcrHint" datatype="html">
+        <source>Turn off for files that need no text recognition: they are stored much faster. Text that is already in a file is kept, scans stay unsearchable.</source>
+        <target>أوقفه للملفات التي لا تحتاج إلى التعرف على النص: تُخزَّن أسرع بكثير. النص الموجود أصلاً في الملف يبقى، أما الممسوحة ضوئياً فلا يمكن البحث في محتواها.</target>
+      </trans-unit>
+      <trans-unit id="folder.import.dateSource" datatype="html">
+        <source>Date of the documents</source>
+        <target>تاريخ المستندات</target>
+      </trans-unit>
+      <trans-unit id="folder.import.dateFromFile" datatype="html">
+        <source>As written in each file</source>
+        <target>كما هو مسجَّل في كل ملف</target>
+      </trans-unit>
+      <trans-unit id="folder.import.dateFromUpload" datatype="html">
+        <source>The day of upload</source>
+        <target>تاريخ الرفع</target>
+      </trans-unit>
+      <trans-unit id="folder.import.dateChosen" datatype="html">
+        <source>One date I choose</source>
+        <target>تاريخ أحدده للجميع</target>
+      </trans-unit>
+      <trans-unit id="folder.import.date" datatype="html">
+        <source>Date</source>
+        <target>التاريخ</target>
+      </trans-unit>
+      <trans-unit id="folder.import.dateHint" datatype="html">
+        <source>The day of upload is always kept as well.</source>
+        <target>تاريخ الرفع يُحفظ دائمًا أيضًا.</target>
+      </trans-unit>
+      <trans-unit id="card.added" datatype="html">
+        <source>Added</source>
+        <target>رُفع</target>
+      </trans-unit>
+      <trans-unit id="card.created" datatype="html">
+        <source>Document date</source>
+        <target>بتاريخ</target>
+      </trans-unit>
+      <trans-unit id="wf.preset.incoming" datatype="html">
+        <source>Label every upload</source>
+        <target>وسم كل ملف يُرفع</target>
+      </trans-unit>
+      <trans-unit id="wf.preset.incomingHint" datatype="html">
+        <source>Give new files tags, a type or a folder as they arrive.</source>
+        <target>أعطِ الملفات الجديدة علامات أو نوعًا أو مسارًا لحظة وصولها.</target>
+      </trans-unit>
+      <trans-unit id="wf.preset.content" datatype="html">
+        <source>Classify by words in the text</source>
+        <target>تصنيف حسب كلمات النص</target>
+      </trans-unit>
+      <trans-unit id="wf.preset.contentHint" datatype="html">
+        <source>When a document mentions certain words, classify it.</source>
+        <target>إذا ورد في المستند كلمات معيّنة، صنّفه تلقائيًا.</target>
+      </trans-unit>
+      <trans-unit id="wf.preset.yearly" datatype="html">
+        <source>Review after a year</source>
+        <target>مراجعة بعد سنة</target>
+      </trans-unit>
+      <trans-unit id="wf.preset.yearlyHint" datatype="html">
+        <source>Mark documents a year after they were added.</source>
+        <target>ضع علامة على المستندات بعد سنة من رفعها.</target>
+      </trans-unit>
+      <trans-unit id="wf.days" datatype="html">
+        <source><x id="days" equiv-text="days"/> day offset</source>
+        <target>الإزاحة: <x id="days" equiv-text="days"/> يوم</target>
+      </trans-unit>
+      <trans-unit id="wf.filename" datatype="html">
+        <source>File name: <x id="name" equiv-text="name"/></source>
+        <target>اسم الملف: <x id="name" equiv-text="name"/></target>
+      </trans-unit>
+      <trans-unit id="wf.path" datatype="html">
+        <source>Path: <x id="path" equiv-text="path"/></source>
+        <target>المسار: <x id="path" equiv-text="path"/></target>
+      </trans-unit>
+      <trans-unit id="wf.words" datatype="html">
+        <source>Words: <x id="words" equiv-text="words"/></source>
+        <target>الكلمات: <x id="words" equiv-text="words"/></target>
+      </trans-unit>
+      <trans-unit id="wf.search" datatype="html">
+        <source>Search workflows</source>
+        <target>ابحث في سير العمل</target>
+      </trans-unit>
+      <trans-unit id="wf.all" datatype="html">
+        <source>All</source>
+        <target>الكل</target>
+      </trans-unit>
+      <trans-unit id="wf.when" datatype="html">
+        <source>When</source>
+        <target>متى</target>
+      </trans-unit>
+      <trans-unit id="wf.then" datatype="html">
+        <source>Then</source>
+        <target>ماذا</target>
+      </trans-unit>
+      <trans-unit id="wf.noMatch" datatype="html">
+        <source>No workflow matches the search.</source>
+        <target>لا يوجد سير عمل يطابق البحث.</target>
+      </trans-unit>
+      <trans-unit id="wf.lead" datatype="html">
+        <source>A workflow does a job for you: choose when it starts, then what it does to the document.</source>
+        <target>سير العمل ينجز المهمة عنك: تحدد متى يبدأ، ثم ماذا يفعل بالمستند.</target>
+      </trans-unit>
+      <trans-unit id="wf.step1" datatype="html">
+        <source>Choose when: on upload, when a document is added or changed, or on a schedule.</source>
+        <target>اختر متى: عند الرفع، أو عند إضافة مستند أو تعديله، أو بجدول زمني.</target>
+      </trans-unit>
+      <trans-unit id="wf.step2" datatype="html">
+        <source>Narrow it: file name, words in the text, type or tags.</source>
+        <target>حدّد الشرط: اسم الملف، أو كلمات في النص، أو النوع أو العلامات.</target>
+      </trans-unit>
+      <trans-unit id="wf.step3" datatype="html">
+        <source>Choose what happens: tags, type, folder, permissions or a message.</source>
+        <target>اختر ما يحدث: علامات، نوع، مسار، صلاحيات أو رسالة.</target>
+      </trans-unit>
+      <trans-unit id="wf.presets" datatype="html">
+        <source>Start from a template</source>
+        <target>ابدأ من قالب جاهز</target>
       </trans-unit>
     </body>
   </file>

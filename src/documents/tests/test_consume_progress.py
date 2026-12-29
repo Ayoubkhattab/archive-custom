@@ -28,6 +28,7 @@ from documents.utils import fit_filename
 from paperless.log_filters import RoutineOcrMessages
 from paperless.worker_sizing import auto_task_workers
 from paperless.worker_sizing import auto_threads_per_worker
+from paperless.worker_sizing import peak_memory_gb
 from paperless_tesseract import ocr_progress
 
 
@@ -217,11 +218,14 @@ class TestWorkerSizing:
     @pytest.mark.parametrize(
         ("cores", "memory", "workers", "threads"),
         [
-            (64, 128, 4, 32),
+            (64, 128, 8, 12),
+            (50, 128, 8, 12),
+            # The server whose workers the kernel killed with 4 x 30 threads.
+            (64, 61.25, 4, 11),
             (24, 71, 4, 12),
-            (24, 16, 4, 8),
-            (8, 8, 2, 8),
-            (4, 8, 1, 4),
+            (32, 32, 4, 4),
+            (24, 16, 2, 4),
+            (8, 8, 1, 4),
             (1, 1, 1, 1),
             (16, None, 4, 8),
         ],
@@ -229,6 +233,20 @@ class TestWorkerSizing:
     def test_auto(self, cores, memory, workers, threads):
         assert auto_task_workers(cores, memory) == workers
         assert auto_threads_per_worker(cores, workers, memory) == threads
+
+    @pytest.mark.parametrize("cores", [2, 4, 8, 16, 24, 32, 64, 128])
+    @pytest.mark.parametrize("memory", [8, 12, 16, 32, 61.25, 64, 128, 256])
+    def test_ocr_stays_within_half_the_memory(self, cores, memory):
+        workers = auto_task_workers(cores, memory)
+        threads = auto_threads_per_worker(cores, workers, memory)
+        assert 1 <= threads <= cores
+        assert peak_memory_gb(workers, threads) <= memory / 2
+
+    def test_workers_set_by_hand_get_threads_that_fit(self):
+        # Upstream gave 64 / 2 = 32 threads each: about 52 GB at most.
+        threads = auto_threads_per_worker(64, 2, 61.25)
+        assert threads == 26
+        assert peak_memory_gb(2, threads) <= 61.25 / 2
 
 
 class TestLogFilter:

@@ -1,29 +1,18 @@
 <button type="button" class="pngx-skip-link btn" (click)="skipToContent()" i18n="@@skip.mainContent">Skip to main content</button>
-<nav class="navbar navbar-dark fixed-top bg-primary flex-md-nowrap p-0 shadow-sm">
+<nav class="navbar pngx-topbar fixed-top flex-md-nowrap p-0" [class.col-slim]="slimSidebarEnabled">
   <button class="navbar-toggler d-md-none collapsed border-0" type="button" data-toggle="collapse"
     data-target="#sidebarMenu" aria-controls="sidebarMenu" aria-expanded="false" aria-label="Toggle navigation" i18n-aria-label
     (click)="isMenuCollapsed = !isMenuCollapsed">
-    <span class="navbar-toggler-icon"></span>
+    <i-bs width="1.6em" height="1.6em" name="list"></i-bs>
   </button>
-  <a class="navbar-brand d-flex align-items-center me-0 px-3 py-3 order-sm-0"
-    [ngClass]="{ 'slim': slimSidebarEnabled, 'col-auto col-md-3 col-lg-2 col-xxxl-1' : !slimSidebarEnabled, 'py-3' : !customAppTitle?.length || slimSidebarEnabled, 'py-2': customAppTitle?.length }"
-    routerLink="/dashboard"
-    tourAnchor="tour.intro">
- 
-      <pngx-logo extra_classes="d-none d-md-block" height="2rem"></pngx-logo>
-
-    <div class="ms-2 ms-md-3 d-inline-block" [class.d-md-none]="slimSidebarEnabled">
-      @if (customAppTitle?.length) {
-        <div class="d-flex flex-column align-items-start custom-title">
-          <span class="title">{{customAppTitle}}</span>
-         </div>
-      } @else {
-        أرشيف المعلومات
-      }
-    </div>
-  </a>
-  <div class="search-container flex-grow-1 py-2 pb-3 pb-sm-2 px-3 ps-md-4 me-sm-auto order-3 order-sm-1">
-    <div class="col-12 col-md-7">
+  <a class="navbar-brand d-md-none me-0 px-2 py-3" routerLink="/dashboard">{{ appName }}</a>
+  <div class="pngx-topbar-title d-none d-lg-flex ps-4">
+    <strong>{{ pageMeta().title }}</strong>
+    <span>{{ roleName }}</span>
+  </div>
+  <pngx-topbar-clock class="d-none d-xl-flex ps-4"></pngx-topbar-clock>
+  <div class="search-container flex-grow-1 d-flex justify-content-center py-2 pb-3 pb-sm-2 px-3 order-3 order-sm-1">
+    <div class="col-12 col-md-10 col-xl-7">
       <pngx-global-search></pngx-global-search>
     </div>
   </div>
@@ -54,7 +43,7 @@
     <pngx-toasts-dropdown></pngx-toasts-dropdown>
     <li ngbDropdown class="nav-item dropdown">
       <button class="btn ps-1 border-0" id="userDropdown" ngbDropdownToggle>
-        <i-bs width="1.3em" height="1.3em" name="person-circle"></i-bs>
+        <span class="pngx-avatar" aria-hidden="true">{{ userInitial }}</span>
         <span class="small ms-2 d-none d-sm-inline">
           {{this.settingsService.displayName}}
         </span>
@@ -86,6 +75,13 @@
     <nav id="sidebarMenu" class="d-md-block bg-light sidebar collapse"
       [class.slim]="slimSidebarEnabled" [class.animating]="slimSidebarAnimating"
       [ngbCollapse]="isMenuCollapsed">
+      <div class="pngx-sidebar-inner">
+      <a class="pngx-sidebar-brand" routerLink="/dashboard" (click)="closeMenu()" tourAnchor="tour.intro">
+        <span class="pngx-emblem" aria-hidden="true"
+          [style.background-image]="customLogo ? 'url(' + customLogo + ')' : null"></span>
+        <strong>{{ appName }}</strong>
+        <span i18n="@@app.tagline">Document archiving system</span>
+      </a>
       @if (canSaveSettings) {
         <button class="btn btn-sm btn-dark sidebar-slim-toggler" (click)="toggleSlimSidebar()">
           @if (slimSidebarEnabled) {
@@ -95,7 +91,7 @@
           }
         </button>
       }
-      <div class="sidebar-sticky pt-3 d-flex flex-column justify-space-around">
+      <div class="sidebar-sticky pt-2 d-flex flex-column justify-space-around">
         <ul class="nav flex-column">
           <li class="nav-item app-link">
             <a class="nav-link" routerLink="dashboard" routerLinkActive="active" (click)="closeMenu()"
@@ -393,6 +389,14 @@
     </li>
           </ul>
         </div>
+      </div>
+      <div class="pngx-sidebar-user">
+        <span class="pngx-avatar" aria-hidden="true">{{ userInitial }}</span>
+        <span class="pngx-sidebar-user-name text-truncate">{{ settingsService.displayName }}</span>
+        <a href="accounts/logout/" (click)="onLogout()" title="Logout" i18n-title aria-label="Logout" i18n-aria-label>
+          <i-bs class="directional-icon" width="1.2em" height="1.2em" name="box-arrow-right"></i-bs>
+        </a>
+      </div>
       </div>
     </nav>
 

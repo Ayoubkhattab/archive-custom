@@ -131,7 +131,9 @@ describe('WorkflowsComponent', () => {
     const toastInfoSpy = jest.spyOn(toastService, 'showInfo')
     const reloadSpy = jest.spyOn(component, 'reload')
 
-    const createButton = fixture.debugElement.queryAll(By.css('button'))[1]
+    const createButton = fixture.debugElement
+      .queryAll(By.css('button'))
+      .find((b) => b.nativeElement.textContent.includes('Add Workflow'))
     createButton.triggerEventHandler('click')
 
     expect(modal).not.toBeUndefined()
@@ -155,7 +157,9 @@ describe('WorkflowsComponent', () => {
     const toastInfoSpy = jest.spyOn(toastService, 'showInfo')
     const reloadSpy = jest.spyOn(component, 'reload')
 
-    const editButton = fixture.debugElement.queryAll(By.css('button'))[2]
+    const editButton = fixture.debugElement.query(
+      By.css('[data-action="edit"]')
+    )
     editButton.triggerEventHandler('click')
 
     expect(modal).not.toBeUndefined()
@@ -177,7 +181,9 @@ describe('WorkflowsComponent', () => {
     let modal: NgbModalRef
     modalService.activeInstances.subscribe((m) => (modal = m[m.length - 1]))
 
-    const copyButton = fixture.debugElement.queryAll(By.css('button'))[6]
+    const copyButton = fixture.debugElement.query(
+      By.css('[data-action="copy"]')
+    )
     copyButton.triggerEventHandler('click')
 
     expect(modal).not.toBeUndefined()
@@ -244,7 +250,9 @@ describe('WorkflowsComponent', () => {
     const deleteSpy = jest.spyOn(workflowService, 'delete')
     const reloadSpy = jest.spyOn(component, 'reload')
 
-    const deleteButton = fixture.debugElement.queryAll(By.css('button'))[5]
+    const deleteButton = fixture.debugElement.query(
+      By.css('[data-action="delete"]')
+    )
     deleteButton.triggerEventHandler('click')
 
     expect(modal).not.toBeUndefined()

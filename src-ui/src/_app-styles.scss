@@ -263,23 +263,6 @@ input[type="tel"] {
   --bs-body-line-height: 1.65;
 }
 
-// Theme toggle button in navbar
-.theme-toggle {
-  color: var(--pngx-primary-text-contrast);
-  opacity: 0.9;
-  border-radius: 999px;
-
-  &:hover {
-    opacity: 1;
-    background-color: rgba(255, 255, 255, 0.12);
-  }
-}
-
-.navbar #userDropdown:hover {
-  background-color: rgba(255, 255, 255, 0.1);
-  border-radius: 999px;
-}
-
 // ---------------------------------------------------------------------------
 // App shell metrics
 //
@@ -339,12 +322,6 @@ svg.logo {
   }
 }
 
-.navbar.bg-primary {
-  --bs-primary: hsl(var(--pngx-primary),var(--pngx-primary-lightness));
-  --bs-primary-rgb: var(--bs-primary);
-  background-image: linear-gradient(180deg, hsl(var(--pngx-primary), calc(var(--pngx-primary-lightness) + 3%)) 0%, var(--bs-primary) 100%);
-}
-
 .border {
   border-color: var(--bs-border-color) !important;
 }
@@ -377,14 +354,6 @@ table .btn-link {
 .bg-primary {
   background-color: var(--bs-primary) !important;
   color: var(--pngx-primary-text-contrast);
-}
-
-.navbar-brand {
-  color: var(--pngx-primary-text-contrast) !important;
-}
-
-.navbar .dropdown > .btn {
-  color: var(--pngx-primary-text-contrast) !important;
 }
 
 .btn-primary {
@@ -1052,3 +1021,5 @@ canvas.hiddenCanvasElement {
 // Design system: tokens, surfaces and component refinements. Kept last so it
 // layers over everything above.
 @include meta.load-css("design-system");
+@include meta.load-css("shell");
+@include meta.load-css("polish");

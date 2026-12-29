@@ -1,24 +1,32 @@
-<div class="row pt-3 pb-3 pb-md-2 align-items-center">
-  <div class="col-md text-truncate">
-    <h3 class="text-truncate" style="line-height: 1.4">
-      {{title}}
-      @if (subTitle) {
-        <span class="h6 mb-0 d-block d-md-inline fw-normal ms-md-3 text-truncate" style="line-height: 1.4">{{subTitle}}</span>
-      }
-      @if (info) {
-        <button class="btn btn-sm btn-link text-muted me-auto p-0 p-md-2" title="What's this?" i18n-title type="button" [ngbPopover]="infoPopover" [autoClose]="true">
-          <i-bs name="question-circle"></i-bs>
-        </button>
-        <ng-template #infoPopover>
-          <p [class.mb-0]="!infoLink" [innerHTML]="info"></p>
-          @if (infoLink) {
-             <i-bs class="ms-1" width=".8em" height=".8em" name="box-arrow-up-right"></i-bs>
-          }
-        </ng-template>
-      }
-    </h3>
+<nav class="pngx-breadcrumb" aria-label="Breadcrumb" i18n-aria-label="@@page.breadcrumb">
+  <a href="dashboard" (click)="goHome($event)">
+    <i-bs name="house"></i-bs><ng-container i18n="@@page.breadcrumb.home">Home</ng-container>
+  </a>
+  <i-bs class="directional-icon" width="0.7em" height="0.7em" name="chevron-right" aria-hidden="true"></i-bs>
+  <span class="text-truncate" aria-current="page">{{title}}</span>
+</nav>
+<div class="pngx-hero" [class.compact]="meta.compact">
+  <div class="pngx-hero-text">
+    <span class="pngx-hero-icon" aria-hidden="true"><i-bs width="1em" height="1em" [name]="meta.icon"></i-bs></span>
+    <div class="min-w-0 text-truncate">
+      <h3 class="text-truncate">
+        {{title}}
+        @if (info) {
+          <button class="btn btn-sm btn-link p-0 ms-1" title="What's this?" i18n-title type="button" [ngbPopover]="infoPopover" [autoClose]="true">
+            <i-bs name="question-circle"></i-bs>
+          </button>
+          <ng-template #infoPopover>
+            <p [class.mb-0]="!infoLink" [innerHTML]="info"></p>
+            @if (infoLink) {
+               <i-bs class="ms-1" width=".8em" height=".8em" name="box-arrow-up-right"></i-bs>
+            }
+          </ng-template>
+        }
+      </h3>
+      <p class="pngx-hero-subtitle text-truncate">{{subTitle || meta.description}}</p>
+    </div>
   </div>
-  <div class="btn-toolbar col col-md-auto gap-2">
+  <div class="btn-toolbar pngx-hero-actions gap-2">
     <ng-content></ng-content>
   </div>
 </div>

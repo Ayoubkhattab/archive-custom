@@ -47,6 +47,10 @@ class DocumentMetadataOverrides:
     classification_id: int | None = None
     # How often it was tried before, see upload_queue.postpone.
     attempts: int = 0
+    # The user asked for no text recognition for these files.
+    skip_ocr: bool = False
+    # Date the document with the day it was uploaded, not with what it says.
+    created_on_upload: bool = False
 
     def update(self, other: "DocumentMetadataOverrides") -> "DocumentMetadataOverrides":
         """
@@ -64,6 +68,10 @@ class DocumentMetadataOverrides:
             self.document_type_id = other.document_type_id
         if other.storage_path_id is not None:
             self.storage_path_id = other.storage_path_id
+        if other.created_on_upload:
+            self.created_on_upload = True
+        if other.skip_ocr:
+            self.skip_ocr = True
         if other.classification_id is not None:
             self.classification_id = other.classification_id
         if other.folder_id is not None:
@@ -186,6 +194,8 @@ class ConsumableDocument:
     mailrule_id: int | None = None
     # Set on the files of an unpacked archive (documents/batches.py).
     batch: "Batch | None" = None
+    # For a picture, once it was looked at: whether it needs text recognition.
+    picture_has_text: bool | None = None
     mime_type: str = dataclasses.field(init=False, default=None)
 
     def __post_init__(self):

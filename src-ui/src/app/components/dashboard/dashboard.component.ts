@@ -1,3 +1,4 @@
+import { FolderUploadService } from 'src/app/services/folder-upload.service'
 import {
   CdkDragDrop,
   CdkDragEnd,
@@ -60,6 +61,7 @@ import { WelcomeWidgetComponent } from './widgets/welcome-widget/welcome-widget.
 })
 export class DashboardComponent extends ComponentWithPermissions {
   settingsService = inject(SettingsService)
+  private folderUploadService = inject(FolderUploadService)
   savedViewService = inject(SavedViewService)
   private tourService = inject(TourService)
   private toastService = inject(ToastService)
@@ -117,10 +119,13 @@ export class DashboardComponent extends ComponentWithPermissions {
 
   onQuickUpload(event: Event) {
     const input = event.target as HTMLInputElement
-    Array.from(input.files ?? []).forEach((file) =>
-      this.uploadDocumentsService.uploadFile(file)
-    )
+    const files = Array.from(input.files ?? [])
     input.value = ''
+    if (FolderUploadService.needsDialog(files)) {
+      void this.folderUploadService.open(files, [])
+    } else {
+      files.forEach((file) => this.uploadDocumentsService.uploadFile(file))
+    }
   }
 
   removeRecentDocument(id: number) {

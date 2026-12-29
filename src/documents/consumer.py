@@ -38,6 +38,7 @@ from documents.models import Tag
 from documents.models import WorkflowTrigger
 from documents.parser_choice import choose_parser
 from documents.parsers import DAMAGED
+from documents.pdf_layout import group_page_index
 from documents.parsers import DocumentParser
 from documents.parsers import ParseError
 from documents.parsers import parse_date
@@ -85,6 +86,19 @@ class WorkflowTriggerPlugin(
         if overrides:
             self.metadata.update(overrides)
         return msg
+
+
+def plausible_date(date):
+    """
+    Files carry the clock of the computer that wrote them, which may be years
+    off. A document can not have been written after today.
+    """
+    if date is None:
+        return None
+    day = date.date() if isinstance(date, datetime.datetime) else date
+    if day > timezone.localdate() + datetime.timedelta(days=1) or day.year < 1900:
+        return None
+    return date
 
 
 class ConsumerError(Exception):
@@ -436,6 +450,9 @@ class ConsumerPlugin(
             progress_callback=progress_callback,
         )
 
+        document_parser.picture_has_text = self.input_doc.picture_has_text
+        document_parser.skip_ocr = self.metadata.skip_ocr
+
         self.log.debug(f"Parser: {type(document_parser).__name__}")
 
         def read_document():
@@ -473,7 +490,7 @@ class ConsumerPlugin(
             )
 
             text = document_parser.get_text()
-            date = document_parser.get_date()
+            date = plausible_date(document_parser.get_date())
             if date is None:
                 self._send_progress(
                     93,
@@ -483,6 +500,8 @@ class ConsumerPlugin(
                 )
                 date = parse_date(self.filename, text)
             archive_path = document_parser.get_archive_path()
+            if archive_path:
+                group_page_index(archive_path)
             page_count = document_parser.get_page_count(self.working_copy, mime_type)
             # The last point at which the user can still cancel it.
             raise_if_cancelled(self.task_id)
@@ -736,6 +755,11 @@ class ConsumerPlugin(
             self.log.debug(
                 f"Creation date from post_documents parameter: {create_date}",
             )
+        elif self.metadata.created_on_upload or (
+            settings.CREATED_DATE_SOURCE == "upload"
+        ):
+            create_date = timezone.localtime()
+            self.log.debug(f"Creation date is the upload date: {create_date}")
         elif date is not None:
             create_date = date
             self.log.debug(f"Creation date from parse_date: {create_date}")
@@ -745,6 +769,7 @@ class ConsumerPlugin(
                 datetime.datetime.fromtimestamp(stats.st_mtime),
             )
             self.log.debug(f"Creation date from st_mtime: {create_date}")
+            create_date = plausible_date(create_date) or timezone.now()
 
         storage_type = Document.STORAGE_TYPE_UNENCRYPTED
 

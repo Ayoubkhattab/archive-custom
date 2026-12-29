@@ -4,7 +4,7 @@
       [src]="pdfSrc" [c-maps-url]="cMapsUrl" [original-size]="originalSize" [show-borders]="showBorders" [show-all]="showAll"
       [render-text]="renderText" [page]="page" (pageChange)="pageChange.emit($event)"
       [zoom]="zoom" [zoom-scale]="zoomScale"
-      (after-load-complete)="onLoadComplete($event)" (error)="onRenderError($event)">
+      (after-load-complete)="onLoadComplete($event)" (on-progress)="onProgress($event)" (error)="onRenderError($event)">
     </pdf-viewer>
   }
 

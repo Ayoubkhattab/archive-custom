@@ -1,17 +1,21 @@
 import shutil
+import time
 from pathlib import Path
 
 import httpx
 from django.conf import settings
 from django.utils import timezone
+from filelock import FileLock
 from gotenberg_client import GotenbergClient
 from gotenberg_client.options import PdfAFormat
 from tika_client import TikaClient
 
 from documents.generic_parser import GenericDocumentParser
+from documents.parsers import get_default_thumbnail
 from documents.parsers import DocumentParser
 from documents.parsers import ParseError
 from documents.parsers import make_thumbnail_from_pdf
+from documents.utils import copy_file_with_basic_stats
 from paperless.config import OutputTypeConfig
 from paperless.models import OutputTypeChoices
 
@@ -23,7 +27,14 @@ class TikaDocumentParser(DocumentParser):
 
     logging_name = "paperless.parsing.tika"
 
+    conversion_given_up = False
+
     def get_thumbnail(self, document_path, mime_type, file_name=None):
+        if self.conversion_given_up:
+            thumbnail = Path(self.tempdir) / "document.webp"
+            copy_file_with_basic_stats(get_default_thumbnail(), thumbnail)
+            return thumbnail
+
         if not self.archive_path:
             self.archive_path = self.convert_to_pdf(document_path, file_name)
 
@@ -89,7 +100,40 @@ class TikaDocumentParser(DocumentParser):
         if self.date is not None and timezone.is_naive(self.date):
             self.date = timezone.make_aware(self.date)
 
-        self.archive_path = self.convert_to_pdf(document_path, file_name)
+        try:
+            self.archive_path = self.convert_one_at_a_time(document_path, file_name)
+        except ParseError as e:
+            if not self.hung(e) or not self.text:
+                raise
+            # LibreOffice never finishes with some files. Trying again only
+            # blocks every other Office file for as long once more.
+            self.log.warning(
+                f"Storing {file_name or document_path.name} with its text but "
+                "without a PDF: converting it took too long.",
+            )
+            self.conversion_given_up = True
+
+    def convert_one_at_a_time(self, document_path: Path, file_name):
+        """
+        LibreOffice converts one file at a time. Waiting for the turn here, not
+        inside Gotenberg, keeps the wait out of its time limit: a request that
+        runs out of time is then the fault of its own file.
+        """
+        with FileLock(settings.OFFICE_CONVERSION_LOCK):
+            started = time.monotonic()
+            try:
+                return self.convert_to_pdf(document_path, file_name)
+            except ParseError as e:
+                e.seconds = time.monotonic() - started
+                raise
+
+    def hung(self, error: ParseError) -> bool:
+        cause = error.__cause__
+        return (
+            isinstance(cause, httpx.HTTPStatusError)
+            and cause.response.status_code == httpx.codes.SERVICE_UNAVAILABLE
+            and getattr(error, "seconds", 0) >= settings.OFFICE_CONVERSION_HUNG_AFTER
+        )
 
     def convert_to_pdf(self, document_path: Path, file_name):
         pdf_path = Path(self.tempdir) / "convert.pdf"

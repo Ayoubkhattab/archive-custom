@@ -7,7 +7,7 @@
   bottom: 0;
   inset-inline-start: 0;
   z-index: 995; /* Behind the navbar */
-  padding: 50px 0 0; /* Height of navbar */
+  padding: 0;
   // Hairline along the inner edge, which swaps sides with the direction.
   box-shadow: inset -1px 0 0 rgba(0, 0, 0, .1);
   overflow-y: auto;
@@ -30,7 +30,7 @@
 }
 @media (max-width: 767.98px) {
   .sidebar {
-    top: 3.5rem;
+    top: var(--pngx-navbar-height);
   }
 }
 
@@ -43,7 +43,7 @@ main {
 
 @media (min-width: 768px) {
   main {
-    padding-top: 56px;
+    padding-top: var(--pngx-navbar-height);
   }
 }
 
@@ -115,7 +115,7 @@ main {
     display: block;
     position: fixed;
     inset-inline-start: calc(var(--pngx-sidebar-width) - 12px);
-    top: 60px;
+    top: 1.5rem;
     z-index: 996;
     --bs-btn-padding-x: 0.35rem;
     --bs-btn-padding-y: 0.125rem;
@@ -255,43 +255,22 @@ main {
 
 .navbar-brand {
   font-size: 1rem;
-
-  .flex-column {
-    padding: 0.15rem 0;
-  }
-
-  .byline {
-    font-size: 0.5rem;
-    letter-spacing: 0.1rem;
-  }
 }
 
-// These three thresholds are tuned to exact phone widths (not the $grid-breakpoints
-// scale) to keep the brand/toggler/search row from colliding on the narrowest
-// real devices; left as measured pixel values rather than snapped to sm/md.
-@media screen and (min-width: 366px) and (max-width: 768px) {
-  .navbar-toggler {
-    // compensate for 2 buttons on the trailing side
-    margin-inline-end: 45px;
-  }
+.pngx-emblem {
+  width: 3.75rem;
+  height: 3.75rem;
+  flex-shrink: 0;
+  border-radius: 50%;
+  // The source image has a white margin around the emblem.
+  background: #fff url("../../../assets/logo.jpg") center / 122% no-repeat;
 }
 
-@media screen and (min-width: 768px) {
-  .navbar-brand.slim {
-    max-width: 50px;
+@media (min-width: 768px) {
+  .sidebar.slim .pngx-emblem {
+    width: 2.25rem;
+    height: 2.25rem;
   }
-}
-
-@media screen and (max-width: 345px) {
-  .custom-title {
-    max-width: 110px;
-    overflow: hidden;
-  }
-}
-
-:host ::ng-deep .dropdown.show .dropdown-toggle,
-:host ::ng-deep .dropdown-toggle:hover {
-  opacity: 0.7;
 }
 
 .dropdown-toggle::after {

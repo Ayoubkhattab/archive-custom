@@ -1,3 +1,4 @@
+import { NgxBootstrapIconsModule, allIcons } from 'ngx-bootstrap-icons'
 import { CdkDragDrop } from '@angular/cdk/drag-drop'
 import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http'
 import { provideHttpClientTesting } from '@angular/common/http/testing'
@@ -90,6 +91,7 @@ describe('WorkflowEditDialogComponent', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({
       imports: [
+        NgxBootstrapIconsModule.pick(allIcons),
         FormsModule,
         ReactiveFormsModule,
         NgSelectModule,

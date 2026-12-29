@@ -60,8 +60,8 @@ const MARGIN = 48
 const CONTENT_WIDTH = PAGE_WIDTH - MARGIN * 2
 const FOOTER_HEIGHT = 32
 
-const COLOR_FOREST = '#428177'
-const COLOR_FOREST_DARK = '#054239'
+const COLOR_FOREST = '#304a3d'
+const COLOR_FOREST_DARK = '#2f4739'
 const COLOR_INK = '#212529'
 const COLOR_MUTED = '#6c757d'
 const COLOR_RULE = '#dee2e6'

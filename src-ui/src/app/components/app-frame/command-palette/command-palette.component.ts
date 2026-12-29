@@ -1,3 +1,4 @@
+import { FolderUploadService } from 'src/app/services/folder-upload.service'
 import { LocationStrategy } from '@angular/common'
 import {
   AfterViewInit,
@@ -79,6 +80,7 @@ const MAX_PER_REMOTE_GROUP = 5
 })
 export class CommandPaletteComponent implements AfterViewInit, OnDestroy {
   private activeModal = inject(NgbActiveModal)
+  private folderUploadService = inject(FolderUploadService)
   private router = inject(Router)
   private locationStrategy = inject(LocationStrategy)
   private permissionsService = inject(PermissionsService)
@@ -213,9 +215,13 @@ export class CommandPaletteComponent implements AfterViewInit, OnDestroy {
   public onFilesPicked(event: Event) {
     const input = event.target as HTMLInputElement
     const files = Array.from(input.files ?? [])
-    files.forEach((file) => this.uploadDocumentsService.uploadFile(file))
     input.value = ''
     if (files.length) this.activeModal.close()
+    if (FolderUploadService.needsDialog(files)) {
+      void this.folderUploadService.open(files, [])
+    } else {
+      files.forEach((file) => this.uploadDocumentsService.uploadFile(file))
+    }
   }
 
   private setActive(index: number) {

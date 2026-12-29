@@ -7,7 +7,8 @@ that need no text recognition have a queue of their own:
 
     urgent  files a user moved to the front
     fast    everything that is read without text recognition
-    celery  scans and images (and all other tasks; Celery's default queue)
+    pictures  images, until it is known whether they have any text
+    celery  scans (and all other tasks; Celery's default queue)
     index   the AI index, one task at a time: each one rewrites the index files
 
 A worker started without "-Q" serves all of them, in this order.
@@ -30,9 +31,10 @@ logger = logging.getLogger("paperless.tasks")
 
 URGENT = "urgent"
 FAST = "fast"
+PICTURES = "pictures"
 OCR = "celery"
 INDEX = "index"
-QUEUES = (URGENT, FAST, OCR, INDEX)
+QUEUES = (URGENT, FAST, PICTURES, OCR, INDEX)
 
 CONSUME_TASK = "documents.tasks.consume_file"
 # The user is looking at the screen meanwhile.
@@ -64,11 +66,18 @@ def route(name, args, kwargs, options, task=None, **kw) -> dict | None:
     if name in _FAST_TASKS:
         return {"queue": FAST}
     if name == CONSUME_TASK and args:
-        return {"queue": queue_for(args[0])}
+        return {"queue": queue_for(*args[:2])}
     return None
 
 
-def queue_for(input_doc: ConsumableDocument) -> str:
+def queue_for(input_doc: ConsumableDocument, overrides=None) -> str:
+    if overrides is not None and overrides.skip_ocr:
+        # Nothing slow is left to do with it.
+        return FAST
+    if settings.OCR_SKIP_PICTURES and is_picture(input_doc.mime_type):
+        # Looking for text takes a second or more, too long for the upload to
+        # wait. A worker does it and passes on what has text.
+        return PICTURES
     try:
         if needs_ocr(input_doc.original_file, input_doc.mime_type):
             return OCR
@@ -79,6 +88,39 @@ def queue_for(input_doc: ConsumableDocument) -> str:
     return FAST
 
 
+def is_recognizable(mime_type: str | None) -> bool:
+    """
+    Whether files of this type ever go through text recognition: PDFs and the
+    common picture formats. Others that are called "image/..." do not, such as
+    SVG and DWG drawings or Photoshop files.
+    """
+    from paperless_tesseract.signals import tesseract_consumer_declaration
+
+    return mime_type in tesseract_consumer_declaration(None)["mime_types"]
+
+
+def is_picture(mime_type: str | None) -> bool:
+    """A photograph or a scan, only a look at it can tell."""
+    return mime_type != "application/pdf" and is_recognizable(mime_type)
+
+
+def picture_has_text(input_doc: ConsumableDocument) -> bool | None:
+    """None if that is not the question: not a picture, or always recognized."""
+    if (
+        not settings.OCR_SKIP_PICTURES
+        or not is_picture(input_doc.mime_type)
+        or not input_doc.original_file.is_file()
+    ):
+        return None
+    from paperless.config import OcrConfig
+    from paperless_tesseract.picture_check import picture_has_text
+
+    config = OcrConfig()
+    if config.mode not in {"skip", "skip_noarchive"}:
+        return True
+    return picture_has_text(input_doc.original_file, config.language)
+
+
 def needs_ocr(path: Path, mime_type: str | None) -> bool:
     """
     Whether the file will need text recognition, from a quick look at it. The
@@ -86,10 +128,10 @@ def needs_ocr(path: Path, mime_type: str | None) -> bool:
     """
     if mime_type is None:
         return True
-    if mime_type.startswith("image/"):
-        return True
-    if mime_type != "application/pdf":
+    if not is_recognizable(mime_type):
         return False
+    if mime_type != "application/pdf":
+        return True
     return not (settings.OCR_SKIP_TEXT_PDF and _sampled_pages_have_text(path))
 
 

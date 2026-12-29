@@ -1,0 +1,689 @@
+// ---------------------------------------------------------------------------
+// App shell and shared components: solid green sidebar, white top bar, a green
+// hero banner at the head of each page, pill-shaped controls and softly
+// rounded tables. Loaded after `_design-system.scss`, whose tokens it uses.
+// ---------------------------------------------------------------------------
+
+// Top bar -------------------------------------------------------------------
+.pngx-topbar {
+  min-height: var(--pngx-navbar-height);
+  padding-top: env(safe-area-inset-top);
+  background-color: var(--pngx-surface);
+  border-bottom: 1px solid var(--pngx-hairline);
+  color: var(--bs-body-color);
+
+  @media (min-width: 768px) {
+    // Only spans the content; the sidebar owns the full height beside it.
+    inset-inline-start: var(--pngx-content-offset);
+    transition: inset-inline-start 0.2s ease;
+  }
+
+  .navbar-brand {
+    color: var(--bs-body-color) !important;
+    font-weight: 700;
+  }
+
+  .navbar-toggler {
+    color: var(--bs-body-color);
+  }
+
+  ul.nav {
+    align-items: center;
+    gap: 0.15rem;
+    margin: 0;
+    padding-inline: 0 0.75rem;
+  }
+
+  .nav-link,
+  .btn {
+    border-radius: var(--pngx-radius-pill);
+  }
+
+  ul.nav > li > .btn,
+  ul.nav > li > .nav-link,
+  ul.nav > pngx-chat .btn,
+  ul.nav > pngx-toasts-dropdown .btn {
+    color: var(--bs-body-color);
+    border: 0;
+
+    &:hover,
+    &:focus-visible {
+      color: var(--bs-body-color);
+      background-color: var(--pngx-hover-tint);
+    }
+  }
+
+  kbd {
+    font-family: inherit;
+    font-size: 0.68rem;
+    padding: 0.1rem 0.45rem;
+    color: var(--bs-secondary-color);
+    background-color: var(--pngx-surface);
+    border: 1px solid var(--pngx-hairline);
+    border-radius: var(--pngx-radius-pill);
+    box-shadow: none;
+  }
+}
+
+.pngx-topbar-title {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.35;
+  white-space: nowrap;
+
+  strong {
+    font-size: 1.05rem;
+    font-weight: 700;
+  }
+
+  span {
+    font-size: 0.72rem;
+    color: var(--bs-secondary-color);
+  }
+}
+
+.pngx-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 2.35rem;
+  height: 2.35rem;
+  border-radius: 50%;
+  background-color: var(--pngx-brand-forest);
+  color: #fff;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+// Sidebar -------------------------------------------------------------------
+#sidebarMenu.sidebar {
+  // Re-point the variables the shared nav rules read, so they work on green.
+  --bs-body-color: #eef2ee;
+  --bs-secondary-color: rgba(238, 242, 238, 0.65);
+  --bs-primary: #ffffff;
+  --pngx-primary-faded: rgba(255, 255, 255, 0.11);
+
+  background-color: var(--pngx-brand-forest-deep) !important;
+  color: var(--bs-body-color);
+  box-shadow: none;
+  scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+
+  .sidebar-heading {
+    font-size: 0.7rem;
+    font-weight: 700;
+    color: var(--pngx-brand-wheat) !important;
+    margin-bottom: 0.25rem;
+  }
+
+  .nav-group + .nav-group:has(.app-link) {
+    border-top: 1px solid rgba(255, 255, 255, 0.13);
+    padding-top: 0.75rem;
+  }
+
+  .nav-link {
+    color: var(--bs-body-color);
+    margin-inline: 0.75rem;
+    padding-block: 0.6rem;
+    padding-inline-start: 1rem;
+    font-size: 0.9rem;
+
+    &::before {
+      display: none;
+    }
+
+    i-bs {
+      margin-inline-end: 0.5rem !important;
+      font-size: 1.1rem;
+      opacity: 0.85;
+    }
+
+    &:hover,
+    &:focus-visible {
+      color: #fff;
+      background-color: rgba(255, 255, 255, 0.08);
+    }
+
+    &.active {
+      color: #fff;
+      background-color: rgba(255, 255, 255, 0.13);
+
+      i-bs {
+        opacity: 1;
+      }
+    }
+  }
+
+  .text-muted {
+    color: var(--bs-secondary-color) !important;
+  }
+
+  .badge.bg-info {
+    background-color: var(--pngx-brand-sand) !important;
+    color: var(--pngx-brand-forest) !important;
+  }
+
+  .badge {
+    border-radius: var(--pngx-radius-pill);
+    font-weight: 600;
+  }
+}
+
+.pngx-sidebar-inner {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+
+  > .sidebar-sticky {
+    position: relative;
+    flex: 1 1 auto;
+    height: auto;
+    min-height: 0;
+  }
+}
+
+.pngx-sidebar-brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 0.25rem;
+  padding: 1.25rem 0.75rem 0.75rem;
+  text-align: center;
+  text-decoration: none;
+  color: #fff !important;
+
+  &:hover {
+    color: #fff;
+  }
+
+  strong {
+    font-size: 1.05rem;
+    line-height: 1.4;
+  }
+
+  span:not(.pngx-emblem) {
+    font-size: 0.72rem;
+    opacity: 0.65;
+  }
+}
+
+.pngx-sidebar-user {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 0.65rem;
+  margin: 0.5rem 0.6rem 0.6rem;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: var(--pngx-radius-lg);
+  background-color: rgba(255, 255, 255, 0.04);
+
+  .pngx-avatar {
+    width: 2.1rem;
+    height: 2.1rem;
+    background-color: var(--pngx-brand-sand);
+    color: var(--pngx-brand-forest);
+  }
+
+  .pngx-sidebar-user-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-weight: 700;
+  }
+
+  a {
+    color: rgba(255, 255, 255, 0.8);
+
+    &:hover {
+      color: #fff;
+    }
+  }
+}
+
+@media (min-width: 768px) {
+  #sidebarMenu.sidebar.slim {
+    .pngx-sidebar-brand {
+      padding-inline: 0.25rem;
+
+      strong,
+      span:not(.pngx-emblem) {
+        display: none;
+      }
+    }
+
+    .nav-link {
+      margin-inline: 0.3rem;
+      padding-inline: 0.6rem;
+    }
+
+    .pngx-sidebar-user {
+      flex-direction: column;
+      margin-inline: 0.25rem;
+      padding-inline: 0;
+
+      .pngx-sidebar-user-name {
+        display: none;
+      }
+    }
+  }
+}
+
+.sidebar-slim-toggler {
+  z-index: 1031 !important;
+  border-radius: var(--pngx-radius-pill) !important;
+  box-shadow: var(--pngx-shadow-sm);
+  border: 1px solid var(--pngx-hairline) !important;
+  background-color: var(--pngx-surface) !important;
+  color: var(--bs-body-color) !important;
+
+  &:hover {
+    box-shadow: var(--pngx-shadow-md);
+  }
+}
+
+// Mobile: the sidebar becomes a drawer over a dimmed backdrop.
+@media (max-width: 767.98px) {
+  #sidebarMenu.sidebar {
+    box-shadow: var(--pngx-shadow-lg);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  .pngx-sidebar-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 990; // below the sidebar (995), above content
+    background-color: rgb(16 30 22 / 0.45);
+    backdrop-filter: blur(2px);
+  }
+}
+
+// Page header: breadcrumb + hero banner -------------------------------------
+pngx-page-header {
+  display: block;
+  padding-top: 1rem;
+  margin-bottom: 1rem;
+}
+
+.pngx-breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.85rem;
+  font-size: 0.82rem;
+  color: var(--bs-secondary-color);
+
+  a {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    color: inherit;
+    text-decoration: none;
+
+    &:hover {
+      color: var(--bs-primary);
+    }
+  }
+
+  [aria-current] {
+    color: var(--bs-body-color);
+    font-weight: 700;
+    min-width: 0;
+  }
+}
+
+.pngx-hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.5rem 1.75rem;
+  border-radius: 1.75rem;
+  color: #fff;
+  background:
+    radial-gradient(rgb(255 255 255 / 0.07) 1px, transparent 1.5px) 0 0 / 30px 30px,
+    radial-gradient(45% 160% at 55% 40%, var(--pngx-brand-forest-glow) 0%, transparent 100%),
+    linear-gradient(90deg, #2b4235, #395443);
+  box-shadow: var(--pngx-shadow-md);
+}
+
+.pngx-hero-text {
+  display: flex;
+  align-items: center;
+  flex: 1 1 16rem;
+  min-width: 0;
+  gap: 1rem;
+
+  h3 {
+    margin: 0;
+    color: #fff;
+    font-size: var(--pngx-font-size-title);
+    font-weight: 700;
+    line-height: 1.5;
+  }
+
+  p {
+    margin: 0;
+    font-size: 0.9rem;
+    color: rgb(255 255 255 / 0.72);
+  }
+
+  h3 .btn {
+    color: rgb(255 255 255 / 0.75) !important;
+  }
+}
+
+.pngx-hero-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 3.75rem;
+  height: 3.75rem;
+  border-radius: 50%;
+  border: 1px solid rgb(255 255 255 / 0.1);
+  background-color: rgb(255 255 255 / 0.09);
+  color: var(--pngx-brand-wheat);
+  font-size: 1.6rem;
+
+  @media (max-width: 575.98px) {
+    display: none;
+  }
+}
+
+.pngx-hero-actions {
+  align-items: center;
+
+  &:empty {
+    display: none;
+  }
+
+  // Controls sitting directly on the green; dropdown menus keep their own look.
+  .btn:not(.dropdown-item):not(.btn-close) {
+    --bs-btn-disabled-opacity: 0.45;
+    background-color: var(--pngx-brand-sand) !important;
+    border-color: var(--pngx-brand-sand) !important;
+    color: var(--pngx-brand-forest) !important;
+    font-weight: 700;
+
+    &:hover:not(:disabled),
+    &.show {
+      background-color: #fff !important;
+      border-color: #fff !important;
+    }
+  }
+
+  .btn-check:checked + .btn:not(.dropdown-item) {
+    background-color: var(--pngx-brand-wheat) !important;
+    border-color: var(--pngx-brand-wheat) !important;
+  }
+
+  .btn-outline-danger:not(.dropdown-item),
+  .btn-danger:not(.dropdown-item) {
+    color: #a63d3d !important;
+  }
+
+  // A light strip so that labels and fields stay readable on the banner.
+  .input-group,
+  .form-check {
+    color: #fff;
+  }
+
+  .input-group-text {
+    background-color: var(--pngx-brand-sand);
+    border-color: var(--pngx-brand-sand);
+    color: var(--pngx-brand-forest) !important;
+  }
+
+  .form-control,
+  .form-select {
+    background-color: #fff !important;
+    border-color: var(--pngx-brand-sand) !important;
+    color: #1b2a22 !important;
+  }
+
+  .form-check-input {
+    background-color: rgb(255 255 255 / 0.3);
+    border-color: rgb(255 255 255 / 0.5);
+
+    &:checked {
+      background-color: var(--pngx-brand-wheat);
+      border-color: var(--pngx-brand-wheat);
+    }
+  }
+
+  .dropdown-menu {
+    color: var(--bs-body-color);
+
+    .form-check {
+      color: var(--bs-body-color);
+    }
+  }
+}
+
+// Document view keeps its header short: the preview needs the height.
+.pngx-hero.compact {
+  padding: 0.85rem 1.25rem;
+  border-radius: var(--pngx-radius-xl);
+
+  .pngx-hero-icon,
+  .pngx-hero-subtitle:empty {
+    display: none;
+  }
+}
+
+// Controls ------------------------------------------------------------------
+.btn:not(.btn-close),
+.form-control:not(textarea),
+.form-select,
+.input-group-text,
+.page-link {
+  border-radius: var(--pngx-radius-pill);
+}
+
+textarea.form-control {
+  border-radius: var(--pngx-radius-lg);
+}
+
+.ng-select .ng-select-container {
+  border-radius: 1.25rem !important;
+}
+
+.pagination .page-link {
+  border-radius: var(--pngx-radius-pill) !important;
+}
+
+.btn-outline-primary,
+.btn-outline-secondary {
+  background-color: var(--pngx-surface);
+}
+
+.btn-outline-primary {
+  border-color: var(--pngx-hairline) !important;
+  color: var(--bs-body-color) !important;
+
+  &:hover,
+  &:focus-visible {
+    background-color: var(--pngx-brand-sand) !important;
+    color: var(--pngx-brand-forest) !important;
+  }
+}
+
+.btn-check:checked + .btn-outline-primary,
+.btn-outline-primary.active {
+  background-color: var(--pngx-brand-forest) !important;
+  border-color: var(--pngx-brand-forest) !important;
+  color: #fff !important;
+}
+
+// Tables --------------------------------------------------------------------
+table.table {
+  --bs-table-bg: var(--pngx-surface);
+  --bs-table-striped-bg: var(--pngx-surface);
+  border-collapse: separate;
+  border-spacing: 0;
+  background-color: var(--pngx-surface);
+  border-radius: 1.25rem;
+
+  // The rounded card outline replaces Bootstrap's per-row borders.
+  &.border > :not(caption) > * {
+    border-width: 0;
+  }
+
+  > :not(caption) > * > * {
+    padding-block: 0.8rem;
+    border-bottom: 1px solid var(--pngx-hairline);
+  }
+
+  > thead > tr > th {
+    color: var(--bs-secondary-color);
+  }
+
+  > thead:first-child > tr:first-child > * {
+    &:first-child {
+      border-start-start-radius: calc(1.25rem - 1px);
+    }
+
+    &:last-child {
+      border-start-end-radius: calc(1.25rem - 1px);
+    }
+  }
+
+  > tbody:last-child > tr:last-child > * {
+    border-bottom-width: 0;
+
+    &:first-child {
+      border-end-start-radius: calc(1.25rem - 1px);
+    }
+
+    &:last-child {
+      border-end-end-radius: calc(1.25rem - 1px);
+    }
+  }
+}
+
+// Cards, tags, avatars --------------------------------------------------------
+.card {
+  --bs-card-border-radius: 1.25rem;
+  --bs-card-inner-border-radius: calc(1.25rem - 1px);
+  border-radius: 1.25rem;
+}
+
+// Widget frames used to carry a coloured top rule; the new cards are plain.
+pngx-widget-frame .card {
+  border-top-width: 1px !important;
+  border-top-color: var(--pngx-hairline) !important;
+}
+
+.badge.bg-secondary,
+.badge.bg-light {
+  background-color: var(--pngx-brand-sand) !important;
+  color: var(--pngx-brand-forest) !important;
+}
+
+// Small controls take their radius from this variable.
+.pngx-hero-actions {
+  --bs-border-radius-sm: 999px;
+
+  .dropdown-menu {
+    --bs-border-radius-sm: 0.375rem;
+  }
+
+  .btn-group > .btn-check:first-child + .btn {
+    border-start-start-radius: var(--pngx-radius-pill) !important;
+    border-end-start-radius: var(--pngx-radius-pill) !important;
+  }
+}
+
+// List "tables" (users, groups, workflows, mail...) ---------------------------
+.list-group:not(.list-group-horizontal) {
+  border-radius: 1.25rem;
+
+  > .list-group-item {
+    border-radius: 0;
+    padding-block: 0.7rem;
+
+    &:first-child {
+      border-start-start-radius: inherit;
+      border-start-end-radius: inherit;
+    }
+
+    &:last-child {
+      border-end-start-radius: inherit;
+      border-end-end-radius: inherit;
+    }
+  }
+}
+
+// Row actions read as plain icons-and-text rather than a boxed button group.
+table.table td,
+.list-group-item {
+  .btn-group > .btn.btn-outline-secondary,
+  .btn-group > .btn.btn-outline-danger {
+    border-color: transparent !important;
+    background-color: transparent;
+    border-radius: var(--pngx-radius-pill) !important;
+
+    &:hover:not(:disabled),
+    &:focus-visible {
+      background-color: var(--pngx-hover-tint) !important;
+    }
+  }
+
+  .btn-group > .btn.btn-outline-secondary {
+    color: var(--bs-body-color) !important;
+  }
+
+  .btn-group > .btn.btn-outline-danger {
+    color: var(--bs-danger) !important;
+  }
+}
+
+// Documents: the filter bar is a card of its own on the canvas.
+main .row.sticky-top.bg-body {
+  background-color: var(--pngx-canvas) !important;
+
+  pngx-filter-editor > .row {
+    margin-inline: 0;
+    padding: 0.85rem 0.25rem;
+    background-color: var(--pngx-surface);
+    border: 1px solid var(--pngx-hairline);
+    border-radius: 1.5rem;
+    box-shadow: var(--pngx-shadow-sm);
+  }
+}
+
+// Phones: keep the top bar to two rows.
+@media (max-width: 767.98px) {
+  main {
+    padding-top: 7.5rem !important;
+  }
+
+  #sidebarMenu.sidebar {
+    top: 7.5rem;
+  }
+}
+
+@media (max-width: 575.98px) {
+  .pngx-topbar {
+    .pngx-palette-trigger {
+      display: none !important;
+    }
+
+    ul.nav {
+      gap: 0;
+      margin-inline-start: auto;
+      padding-inline-end: 0.25rem;
+    }
+  }
+}
+
+// The dashboard banner's logo is the same emblem.
+img.dashboard-hero-logo {
+  width: 4rem;
+  height: 4rem !important;
+  border-radius: 50%;
+  object-fit: cover;
+  background-color: #fff;
+}

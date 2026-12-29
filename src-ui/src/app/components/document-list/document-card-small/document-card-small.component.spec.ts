@@ -62,11 +62,11 @@ describe('DocumentCardSmallComponent', () => {
     expect(fixture.nativeElement.textContent).toContain('12 pages')
   })
 
-  it('should display a document, limit tags to 5', () => {
+  it('should display a document, show three tags', () => {
     expect(fixture.nativeElement.textContent).toContain('Document 10')
     expect(
       fixture.debugElement.queryAll(By.directive(TagComponent))
-    ).toHaveLength(5)
+    ).toHaveLength(3)
     component.document.tags = [1, 2]
     fixture.detectChanges()
     expect(
@@ -74,12 +74,12 @@ describe('DocumentCardSmallComponent', () => {
     ).toHaveLength(2)
   })
 
-  it('should increase limit tags to 6 if no notes', () => {
+  it('should show three tags without notes', () => {
     component.document.notes = []
     fixture.detectChanges()
     expect(
       fixture.debugElement.queryAll(By.directive(TagComponent))
-    ).toHaveLength(6)
+    ).toHaveLength(3)
   })
 
   it('should try to close the preview on mouse leave', () => {

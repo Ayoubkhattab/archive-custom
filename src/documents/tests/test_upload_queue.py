@@ -15,6 +15,8 @@ from django.db import OperationalError
 from django.test import TestCase
 from django.test import override_settings
 from django.utils import timezone
+from PIL import Image
+from PIL import ImageFilter
 from rest_framework.test import APIClient
 
 from documents import batches
@@ -508,6 +510,9 @@ class TestRouting(DirectoriesMixin, TestCase):
         text.write_text("hello")
         self.assertEqual(self.queue_of(text), "fast")
         self.assertEqual(self.queue_of(SAMPLES / "simple.png"), "celery")
+        with override_settings(OCR_SKIP_PICTURES=True):
+            self.assertEqual(self.queue_of(SAMPLES / "simple.png"), "pictures")
+            self.assertEqual(self.queue_of(SAMPLES / "simple.pdf"), "celery")
         self.assertEqual(
             routing.route("documents.tasks.llmindex_index", (), {}, {}),
             {"queue": "index"},
@@ -532,6 +537,110 @@ class TestRouting(DirectoriesMixin, TestCase):
 
     def test_no_file_is_reserved_behind_another(self):
         self.assertTrue(tasks.consume_file.acks_late)
+
+
+    def test_only_scans_need_recognition(self):
+        """Every other kind of file must stay out of the slow queue."""
+        file = self.dirs.scratch_dir / "file"
+        file.write_bytes(b"x")
+        recognized = {
+            "image/png",
+            "image/jpeg",
+            "image/tiff",
+            "image/gif",
+            "image/bmp",
+            "image/webp",
+            "image/heic",
+        }
+        others = {
+            "image/svg+xml",
+            "image/vnd.dwg",
+            "image/vnd.adobe.photoshop",
+            "image/x-icon",
+            "image/x-canon-cr2",
+            "video/mp4",
+            "audio/mpeg",
+            "text/plain",
+            "text/html",
+            "message/rfc822",
+            "application/zip",
+            "application/json",
+            "application/octet-stream",
+            "application/msword",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        }
+        for mime in recognized:
+            self.assertTrue(routing.needs_ocr(file, mime), mime)
+            self.assertTrue(routing.is_picture(mime), mime)
+        for mime in others:
+            self.assertFalse(routing.needs_ocr(file, mime), mime)
+            self.assertFalse(routing.is_picture(mime), mime)
+        self.assertFalse(routing.is_picture("application/pdf"))
+
+
+@override_settings(OCR_SKIP_PICTURES=True, OCR_MODE="skip", OCR_LANGUAGE="eng")
+class TestPictures(QueueTestCase):
+    def consume(self, name, *, queue="pictures"):
+        task = self.queue(name, queue=queue)
+        path = self.file_of(task)
+        if name.startswith("scan"):
+            path.write_bytes((SAMPLES / "simple.png").read_bytes())
+        else:
+            photo = Image.effect_noise((900, 600), 90).convert("RGB")
+            photo.filter(ImageFilter.GaussianBlur(6)).save(path)
+        input_doc, overrides = upload_queue.load_arguments(task.arguments)
+        tasks.consume_file.push_request(
+            id=task.task_id,
+            delivery_info={"routing_key": queue},
+        )
+        try:
+            tasks.consume_file.run(input_doc, overrides)
+        finally:
+            tasks.consume_file.pop_request()
+            task.refresh_from_db()
+            self.task = task
+
+    def test_photograph_is_stored_as_it_is(self):
+        with mock.patch("ocrmypdf.ocr") as ocr:
+            self.consume("photo.png")
+        ocr.assert_not_called()
+        self.published.assert_not_called()
+        document = Document.objects.get()
+        self.assertEqual(document.content, "")
+        self.assertIsNone(document.archive_filename)
+        self.assertTrue(document.thumbnail_path.is_file())
+
+    def test_scan_is_handed_over(self):
+        with self.assertRaises(Ignore):
+            self.consume("scan.png")
+        self.assertFalse(Document.objects.exists())
+        self.assertEqual(self.task.queue, "celery")
+        self.assertEqual(self.task.status, states.PENDING)
+        self.assertTrue(self.file_of(self.task).exists())
+        (input_doc, _), options = (
+            self.published.call_args.args[0],
+            self.published.call_args.kwargs,
+        )
+        self.assertEqual(options, {"task_id": self.task.task_id, "queue": "celery"})
+        # Known by now, so it is not looked at a second time.
+        self.assertTrue(input_doc.picture_has_text)
+        self.assertTrue(upload_queue.claim(self.task.task_id))
+
+    def test_reprocessing_recognizes_it_all_the_same(self):
+        with mock.patch("ocrmypdf.ocr"):
+            self.consume("photo.png")
+        with mock.patch("ocrmypdf.ocr") as ocr:
+            tasks.update_document_content_maybe_archive_file(Document.objects.get().pk)
+        ocr.assert_called()
+
+    @override_settings(OCR_SKIP_PICTURES=False)
+    def test_can_be_switched_off(self):
+        with (
+            mock.patch("ocrmypdf.ocr", side_effect=RuntimeError("ran OCR")),
+            override_settings(CONSUMER_STORE_UNREADABLE=False),
+            self.assertRaisesRegex(Exception, "ran OCR"),
+        ):
+            self.consume("photo.png")
 
 
 class TestParserChoice(DirectoriesMixin, TestCase):

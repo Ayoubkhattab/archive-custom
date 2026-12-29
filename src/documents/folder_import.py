@@ -19,6 +19,7 @@ is made, so their checksums are unknown: duplicates are found by the consumer.
 from __future__ import annotations
 
 import copy
+import datetime
 import csv
 import hashlib
 import io
@@ -1065,6 +1066,12 @@ def shared_overrides(folder_import: FolderImport) -> dict:
         for name, (model, override) in SHARED_FIELDS.items()
         if chosen.get(name) and model.objects.filter(pk=chosen[name]).exists()
     }
+    if day := chosen.get("created"):
+        result["created"] = datetime.date.fromisoformat(day)
+    elif chosen.get("created_on_upload"):
+        result["created_on_upload"] = True
+    if chosen.get("skip_ocr"):
+        result["skip_ocr"] = True
     if tags := chosen.get("tags"):
         result["tag_ids"] = list(
             Tag.objects.filter(pk__in=tags).values_list("pk", flat=True),

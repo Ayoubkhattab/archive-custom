@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import math
 import mimetypes
 import os
 import re
@@ -16,6 +17,7 @@ from django.conf import settings
 from django.utils import timezone
 
 from documents.loggers import LoggingMixin
+from documents.page_size import largest_page_inches
 from documents.signals import document_consumer_declaration
 from documents.text_normalization import normalize_extracted_text
 from documents.text_normalization import to_ascii_digits
@@ -242,10 +244,15 @@ def make_thumbnail_from_pdf(in_path: Path, temp_dir: Path, logging_group=None) -
     """
     out_path: Path = temp_dir / "convert.webp"
 
+    # Twice the width of the thumbnail is enough. Rendering at 300 DPI takes
+    # minutes and fails for the enormous pages some scanners write.
+    size = largest_page_inches(in_path, first_only=True)
+    density = min(300, max(10, math.ceil(1000 / size[0]))) if size else 300
+
     # Run convert to get a decent thumbnail
     try:
         run_convert(
-            density=300,
+            density=density,
             scale="500x5000>",
             alpha="remove",
             strip=True,
@@ -365,9 +372,13 @@ class DocumentParser(LoggingMixin):
         )
 
         self.archive_path = None
+        # Store what can be read without text recognition.
+        self.skip_ocr = False
         self.text = None
         # Set when the file is accepted although its text cannot be read.
         self.unreadable_reason: str | None = None
+        # Whether a picture has text; None for the parser to find out.
+        self.picture_has_text: bool | None = None
         self.date: datetime.datetime | None = None
         self.progress_callback = progress_callback
 

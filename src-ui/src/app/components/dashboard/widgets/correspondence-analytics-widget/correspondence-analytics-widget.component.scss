@@ -22,7 +22,7 @@
   padding: 0.75rem 0.9rem;
   border-radius: 0.5rem;
   background-color: var(--bs-tertiary-bg);
-  border-inline-end: 3px solid var(--bs-primary, #428177);
+  border-inline-end: 3px solid var(--bs-primary, #304a3d);
 
   .stat-label {
     font-size: 0.75rem;
@@ -37,9 +37,9 @@
 }
 
 .stat-tile-warning {
-  border-inline-end-color: #988561;
+  border-inline-end-color: #8d8159;
 }
 
 .stat-tile-danger {
-  border-inline-end-color: #6b1f2a;
+  border-inline-end-color: #a63d3d;
 }

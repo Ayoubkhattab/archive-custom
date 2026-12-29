@@ -22,6 +22,27 @@
           <ng-container i18n="@@folder.import.noDestination">No destination chosen yet.</ng-container>
         }
       </div>
+      <div class="form-check form-switch mt-3">
+        <input class="form-check-input" type="checkbox" role="switch" id="use-ocr" [ngModel]="!metadata.skip_ocr" (ngModelChange)="metadata.skip_ocr = !$event">
+        <label class="form-check-label" for="use-ocr" i18n="@@folder.import.useOcr">Read the text of scans and pictures (OCR)</label>
+        <div class="small text-muted" i18n="@@folder.import.useOcrHint">Turn off for files that need no text recognition: they are stored much faster. Text that is already in a file is kept, scans stay unsearchable.</div>
+      </div>
+      <div class="row g-2 mt-2 align-items-end">
+        <div class="col-sm-7">
+          <label class="form-label" for="date-source" i18n="@@folder.import.dateSource">Date of the documents</label>
+          <select id="date-source" class="form-select" [ngModel]="dateSource" (ngModelChange)="setDateSource($event)">
+            <option value="file" i18n="@@folder.import.dateFromFile">As written in each file</option>
+            <option value="upload" i18n="@@folder.import.dateFromUpload">The day of upload</option>
+            <option value="chosen" i18n="@@folder.import.dateChosen">One date I choose</option>
+          </select>
+        </div>
+        @if (dateSource === 'chosen') {
+          <div class="col-sm-5">
+            <input type="date" class="form-control" [max]="today" [(ngModel)]="metadata.created" aria-label="Date" i18n-aria-label="@@folder.import.date">
+          </div>
+        }
+        <div class="col-12 small text-muted" i18n="@@folder.import.dateHint">The day of upload is always kept as well.</div>
+      </div>
       <fieldset class="border rounded p-3 mt-3">
         <legend class="h6 float-none w-auto px-2 mb-0" i18n="@@folder.import.shared">Classification for all files (optional)</legend>
         <p class="small text-muted mb-2" i18n="@@folder.import.sharedHint">What you choose applies to every file. What you leave empty is found for each file by itself.</p>

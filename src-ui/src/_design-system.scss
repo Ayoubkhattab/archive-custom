@@ -4,21 +4,21 @@
 // Loaded last from `_app-styles.scss`, so it refines Bootstrap and the older
 // per-feature overrides without having to fight them with !important.
 //
-// The identity palette itself is fixed and is only *named* here, never
-// re-tinted: Forest, Golden Wheat, Sand, Deep Umber and the two night greens.
-// Everything else (surfaces, hover tints, shadows, focus rings) is derived
-// from those with `color-mix()`, so a change to a brand colour flows through.
+// Palette: one deep olive-forest green for the chrome and every active
+// control, the emblem's gold as the only accent, and near-white surfaces with
+// a green cast. Everything else is derived with `color-mix()`.
 // ---------------------------------------------------------------------------
 
 // Identity palette ----------------------------------------------------------
 :root {
-  --pngx-brand-forest: #428177;
-  --pngx-brand-forest-deep: #054239;
-  --pngx-brand-forest-night: #002623;
-  --pngx-brand-wheat: #b9a779;
-  --pngx-brand-wheat-deep: #988561;
-  --pngx-brand-sand: #edebe0;
-  --pngx-brand-umber: #6b1f2a;
+  --pngx-brand-forest: #304a3d;
+  --pngx-brand-forest-deep: #2f4739;
+  --pngx-brand-forest-night: #16241c;
+  --pngx-brand-forest-glow: #455a47;
+  --pngx-brand-wheat: #bfb184;
+  --pngx-brand-wheat-deep: #8d8159;
+  --pngx-brand-sand: #ecf0ec;
+  --pngx-brand-umber: #a63d3d;
 }
 
 // Scales --------------------------------------------------------------------
@@ -50,37 +50,37 @@
   --pngx-touch-target: 44px;
 
   // Layout
-  --pngx-navbar-height: 56px;
+  --pngx-navbar-height: 72px;
 }
 
 // Surfaces ------------------------------------------------------------------
-// canvas  – the page behind everything (a whisper of Sand)
-// surface – cards, sidebar, menus, inputs
+// canvas  – the page behind everything
+// surface – cards, menus, inputs, the top bar
 // surface-2 – hover / selected rows, table heads
 :root {
-  --pngx-canvas: color-mix(in srgb, var(--pngx-brand-sand) 45%, #ffffff);
+  --pngx-canvas: #f5f7f5;
   --pngx-surface: #ffffff;
-  --pngx-surface-2: color-mix(in srgb, var(--pngx-brand-sand) 60%, #ffffff);
-  --pngx-hairline: color-mix(in srgb, var(--pngx-brand-wheat) 40%, transparent);
-  --pngx-hover-tint: color-mix(in srgb, var(--pngx-brand-forest) 8%, transparent);
-  --pngx-active-tint: color-mix(in srgb, var(--pngx-brand-forest) 14%, transparent);
+  --pngx-surface-2: #f8faf9;
+  --pngx-hairline: #e3e8e3;
+  --pngx-hover-tint: color-mix(in srgb, var(--pngx-brand-forest) 6%, transparent);
+  --pngx-active-tint: color-mix(in srgb, var(--pngx-brand-forest) 11%, transparent);
   --pngx-focus-ring: 0 0 0 3px color-mix(in srgb, var(--bs-primary) 35%, transparent);
 
   // Shadows are tinted with the night green instead of pure black, so
   // elevation reads as part of the palette rather than a grey smudge.
-  --pngx-shadow-color: 174deg 100% 7%;
+  --pngx-shadow-color: 150deg 30% 12%;
   --pngx-shadow-sm: 0 1px 2px hsl(var(--pngx-shadow-color) / 0.05), 0 2px 8px hsl(var(--pngx-shadow-color) / 0.04);
   --pngx-shadow-md: 0 2px 4px hsl(var(--pngx-shadow-color) / 0.06), 0 8px 24px hsl(var(--pngx-shadow-color) / 0.08);
   --pngx-shadow-lg: 0 4px 8px hsl(var(--pngx-shadow-color) / 0.08), 0 20px 40px hsl(var(--pngx-shadow-color) / 0.14);
 }
 
 @mixin pngx-dark-surfaces {
-  --pngx-canvas: var(--pngx-brand-forest-night);
-  --pngx-surface: color-mix(in srgb, var(--pngx-brand-forest-deep) 40%, var(--pngx-brand-forest-night));
-  --pngx-surface-2: var(--pngx-brand-forest-deep);
-  --pngx-hairline: color-mix(in srgb, var(--pngx-brand-forest) 45%, transparent);
-  --pngx-hover-tint: color-mix(in srgb, var(--pngx-brand-wheat) 10%, transparent);
-  --pngx-active-tint: color-mix(in srgb, var(--pngx-brand-forest) 35%, transparent);
+  --pngx-canvas: #111a15;
+  --pngx-surface: #18241e;
+  --pngx-surface-2: #1f2e26;
+  --pngx-hairline: #2f4237;
+  --pngx-hover-tint: color-mix(in srgb, #ffffff 5%, transparent);
+  --pngx-active-tint: color-mix(in srgb, #ffffff 10%, transparent);
   --pngx-shadow-sm: 0 1px 2px rgb(0 0 0 / 0.3), 0 2px 8px rgb(0 0 0 / 0.2);
   --pngx-shadow-md: 0 2px 4px rgb(0 0 0 / 0.35), 0 8px 24px rgb(0 0 0 / 0.3);
   --pngx-shadow-lg: 0 4px 8px rgb(0 0 0 / 0.4), 0 20px 40px rgb(0 0 0 / 0.45);
@@ -246,114 +246,6 @@ main > router-outlet + * {
 ::view-transition-new(root) {
   animation-duration: var(--pngx-duration-slow);
   animation-timing-function: var(--pngx-ease);
-}
-
-// Navbar --------------------------------------------------------------------
-.navbar.bg-primary {
-  min-height: var(--pngx-navbar-height);
-  // Golden Wheat hairline: the identity's secondary colour framing the top.
-  box-shadow: inset 0 -2px 0 var(--pngx-brand-wheat), var(--pngx-shadow-sm) !important;
-  padding-top: env(safe-area-inset-top);
-
-  .navbar-brand {
-    font-weight: 700;
-    letter-spacing: 0;
-  }
-
-  .nav-link,
-  .btn {
-    border-radius: var(--pngx-radius-pill);
-  }
-}
-
-// Sidebar -------------------------------------------------------------------
-#sidebarMenu.sidebar {
-  background-color: var(--pngx-surface) !important;
-  box-shadow: none;
-  border-inline-end: 1px solid var(--pngx-hairline);
-
-  .sidebar-heading {
-    font-size: 0.7rem;
-    font-weight: 700;
-    letter-spacing: 0.04em;
-    color: var(--pngx-brand-wheat-deep) !important;
-    margin-bottom: 0.25rem;
-  }
-
-  .nav-link {
-    padding-block: 0.5rem;
-
-    i-bs {
-      opacity: 0.85;
-    }
-
-    &:hover {
-      background-color: var(--pngx-hover-tint);
-    }
-
-    &.active {
-      background-color: var(--pngx-active-tint);
-      color: var(--bs-primary);
-
-      i-bs {
-        opacity: 1;
-      }
-    }
-  }
-
-  .badge {
-    border-radius: var(--pngx-radius-pill);
-    font-weight: 600;
-  }
-}
-
-
-.sidebar-slim-toggler {
-  border-radius: var(--pngx-radius-pill) !important;
-  box-shadow: var(--pngx-shadow-sm);
-  border: 1px solid var(--pngx-hairline) !important;
-  background-color: var(--pngx-surface) !important;
-  color: var(--bs-body-color) !important;
-
-  &:hover {
-    color: var(--bs-primary) !important;
-    box-shadow: var(--pngx-shadow-md);
-  }
-}
-
-// Mobile: the sidebar becomes a drawer over a dimmed backdrop.
-@media (max-width: 767.98px) {
-  #sidebarMenu.sidebar {
-    box-shadow: var(--pngx-shadow-lg);
-    border-inline-end: none;
-    padding-bottom: env(safe-area-inset-bottom);
-  }
-
-  .pngx-sidebar-backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: 990; // below the sidebar (995), above content
-    background-color: rgb(0 38 35 / 0.45);
-    backdrop-filter: blur(2px);
-    animation: pngx-fade-in var(--pngx-duration) var(--pngx-ease) both;
-  }
-}
-
-@keyframes pngx-fade-in {
-  from {
-    opacity: 0;
-  }
-}
-
-// Page header ---------------------------------------------------------------
-pngx-page-header {
-  display: block;
-
-  h3 {
-    font-size: var(--pngx-font-size-title);
-    font-weight: 700;
-    color: var(--bs-body-color);
-  }
 }
 
 // Cards ---------------------------------------------------------------------
@@ -765,9 +657,6 @@ pngx-tag .badge {
     background-color: var(--pngx-surface);
   }
 
-  #sidebarMenu.sidebar .nav-link.active {
-    color: var(--bs-body-color);
-  }
 }
 
 [data-bs-theme="dark"] body {
@@ -809,29 +698,6 @@ pngx-tag .badge {
 
 .pngx-palette-window {
   backdrop-filter: blur(3px);
-}
-
-// Navbar quick-access trigger -----------------------------------------------
-.pngx-palette-trigger {
-  color: var(--pngx-primary-text-contrast) !important;
-  opacity: 0.9;
-  gap: 0.4rem;
-
-  &:hover {
-    opacity: 1;
-    background-color: rgb(255 255 255 / 0.12);
-  }
-
-  kbd {
-    font-family: inherit;
-    font-size: 0.68rem;
-    padding: 0.05rem 0.35rem;
-    color: inherit;
-    background-color: rgb(255 255 255 / 0.14);
-    border: 1px solid rgb(255 255 255 / 0.22);
-    border-radius: var(--pngx-radius-sm);
-    box-shadow: none;
-  }
 }
 
 // "Ask about this file" panel -----------------------------------------------

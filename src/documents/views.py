@@ -1120,7 +1120,7 @@ class DocumentViewSet(
 
         lang = "en"
         try:
-            lang = detect(doc.content)
+            lang = detect(doc.content[:5000])
         except Exception:
             pass
         meta["lang"] = lang

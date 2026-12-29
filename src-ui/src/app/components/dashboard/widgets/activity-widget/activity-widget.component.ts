@@ -34,11 +34,11 @@ interface ActivityStatistics {
 }
 
 // Brand palette (Syrian identity)
-const COLOR_FOREST = '#428177'
-const COLOR_FOREST_DARK = '#054239'
-const COLOR_GOLD = '#988561'
-const COLOR_GOLD_LIGHT = '#b9a779'
-const COLOR_UMBER = '#6b1f2a'
+const COLOR_FOREST = '#304a3d'
+const COLOR_FOREST_DARK = '#2f4739'
+const COLOR_GOLD = '#8d8159'
+const COLOR_GOLD_LIGHT = '#bfb184'
+const COLOR_UMBER = '#a63d3d'
 const COLOR_CHARCOAL = '#3d3a3b'
 
 const TASK_STATUS_COLORS: Record<string, string> = {

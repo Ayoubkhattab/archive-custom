@@ -174,6 +174,8 @@ import {
   hourglassSplit,
   quote,
   shieldCheck,
+  boxArrowRight,
+  list,
 } from 'ngx-bootstrap-icons'
 import { ColorSliderModule } from 'ngx-color/slider'
 import { CookieService } from 'ngx-cookie-service'
@@ -276,6 +278,8 @@ function initializeApp(settings: SettingsService) {
   }
 }
 const icons = {
+  list,
+  boxArrowRight,
   airplane,
   archive,
   arrowClockwise,

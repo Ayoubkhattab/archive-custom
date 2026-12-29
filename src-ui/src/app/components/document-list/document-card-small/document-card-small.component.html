@@ -1,5 +1,5 @@
 <div class="col p-2 h-100 fade" [class.show]="show">
-  <div class="card h-100 shadow-sm document-card" [class.placeholder-glow]="!document" [class.card-selected]="selected" (mouseleave)="mouseLeaveCard()">
+  <div class="card h-100 document-card pngx-tile" [class.placeholder-glow]="!document" [class.card-selected]="selected" (mouseleave)="mouseLeaveCard()">
     <div class="border-bottom doc-img-container rounded-top" (click)="this.toggleSelected.emit($event)" (dblclick)="dblClickDocument.emit(this)">
       @if (document) {
         <img class="card-img doc-img" [class.inverted]="getIsThumbInverted()" [src]="getThumbUrl()">
@@ -14,17 +14,8 @@
         <div class="placeholder bg-secondary w-100 card-img doc-img"></div>
       }
 
-      @if (document && displayFields?.includes(DisplayField.TAGS)) {
-        <div class="tags d-flex flex-column text-end position-absolute me-1 fs-6">
-          @for (tagID of tagIDs; track tagID) {
-            <pngx-tag [tagID]="tagID" (click)="clickTag.emit(tagID);$event.stopPropagation()" [clickable]="true" linkTitle="Toggle tag filter" i18n-linkTitle></pngx-tag>
-          }
-          @if (moreTags) {
-            <div>
-              <span class="badge text-dark">+ {{moreTags}}</span>
-            </div>
-          }
-        </div>
+      @if (fileType) {
+        <span class="file-type" [attr.data-kind]="fileKind">{{ fileType }}</span>
       }
     </div>
 
@@ -36,8 +27,8 @@
       </a>
     }
 
-    <div class="card-body bg-light p-2">
-      <p class="card-text">
+    <div class="card-body p-3 pb-1">
+      <p class="card-text tile-title mb-2" [title]="document?.title ?? ''">
         @if (document) {
           @if (displayFields.includes(DisplayField.CORRESPONDENT) && document.correspondent) {
             <a title="Toggle correspondent filter" i18n-title (click)="clickCorrespondent.emit(document.correspondent);$event.stopPropagation()" class="fw-bold btn-link">{{document.correspondent | correspondentName | async}}</a>
@@ -51,8 +42,23 @@
           <div class="placeholder bg-secondary w-50"></div>
         }
       </p>
+      @if (document && displayFields?.includes(DisplayField.TAGS) && tagIDs.length) {
+        <div class="tags d-flex flex-wrap gap-1">
+          @for (tagID of tagIDs.slice(0, 3); track tagID) {
+            <pngx-tag [tagID]="tagID" (click)="clickTag.emit(tagID);$event.stopPropagation()" [clickable]="true" linkTitle="Toggle tag filter" i18n-linkTitle></pngx-tag>
+          }
+          @if (document.tags.length > 3) {
+            <span class="badge text-bg-light" [ngbTooltip]="hiddenTags">+ {{document.tags.length - 3}}</span>
+            <ng-template #hiddenTags>
+              @for (tagID of document.tags.slice(3); track tagID) {
+                <pngx-tag [tagID]="tagID" class="d-block my-1"></pngx-tag>
+              }
+            </ng-template>
+          }
+        </div>
+      }
     </div>
-    <div class="card-footer pt-0 pb-2 px-2">
+    <div class="card-footer bg-transparent border-0 pt-0 pb-2 px-3 d-flex flex-column">
       <div class="list-group list-group-flush border-0 pt-1 pb-2 card-info">
         @if (document) {
           @if (displayFields.includes(DisplayField.DOCUMENT_TYPE) && document.document_type) {
@@ -80,7 +86,15 @@
               </ng-template>
               <div class="ps-0 p-1" placement="top" [ngbTooltip]="dateCreatedTooltip">
                 <i-bs width="1em" height="1em" class="me-2 text-muted" name="calendar-event"></i-bs>
-                <small>{{document.created | customDate:'mediumDate'}}</small>
+                <small><span class="text-muted" i18n="@@card.created">Document date</span> {{document.created | customDate:'mediumDate'}}</small>
+              </div>
+              @if (document.added && !displayFields.includes(DisplayField.ADDED)) {
+                <div class="ps-0 p-1 w-100">
+                  <i-bs width="1em" height="1em" class="me-2 text-muted" name="cloud-arrow-up"></i-bs>
+                  <small><span class="text-muted" i18n="@@card.added">Added</span> {{document.added | customDate:'mediumDate'}}</small>
+                </div>
+              }
+              <div class="d-none">
               </div>
             </div>
           }
@@ -95,7 +109,7 @@
               </ng-template>
               <div class="ps-0 p-1" placement="top" [ngbTooltip]="dateAddedTooltip">
                 <i-bs width="1em" height="1em" class="me-2 text-muted" name="calendar-event"></i-bs>
-                <small>{{document.added | customDate:'mediumDate'}}</small>
+                <small><span class="text-muted" i18n="@@card.added">Added</span> {{document.added | customDate:'mediumDate'}}</small>
               </div>
             </div>
           }
@@ -137,7 +151,7 @@
           <div class="placeholder bg-secondary w-100"></div>
         }
       </div>
-      <div class="d-flex justify-content-between align-items-center">
+      <div class="d-flex justify-content-between align-items-center mt-auto tile-actions">
         <div class="btn-group w-100">
           @if (document) {
             <a routerLink="/documents/{{document.id}}" class="btn btn-sm btn-outline-secondary" title="Open" i18n-title *pngxIfPermissions="{ action: PermissionAction.Change, type: PermissionType.Document }" i18n-title>

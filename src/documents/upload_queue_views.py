@@ -23,7 +23,10 @@ from rest_framework.viewsets import GenericViewSet
 from documents import upload_queue
 from documents.consumer import STORED_WITHOUT_TEXT
 from documents.models import PaperlessTask
+from documents.routing import FAST
 from documents.routing import OCR
+from documents.routing import PICTURES
+from documents.routing import URGENT
 from documents.serialisers import TasksViewSerializer
 from paperless.access.policy import is_system_admin
 from paperless.views import StandardPagination
@@ -85,8 +88,13 @@ class QueuedFileSerializer(TasksViewSerializer):
         }.get(obj.status, "failed")
 
     def get_needs_ocr(self, obj) -> bool | None:
+        # Pictures with text are passed on, so one that is done there had none.
+        if obj.queue == FAST or (
+            obj.queue == PICTURES and obj.status == states.SUCCESS
+        ):
+            return False
         # Unknown once it was moved to the front, and for older tasks.
-        return obj.queue == OCR if obj.queue in (OCR, "fast") else None
+        return True if obj.queue == OCR else None
 
     def get_batch_name(self, obj) -> str | None:
         return (obj.arguments or {}).get("batch_name")
@@ -182,10 +190,11 @@ class UploadQueueViewSet(GenericViewSet):
         queryset = queryset.annotate(
             rank=Case(
                 When(status=states.STARTED, then=Value(0)),
-                When(status=states.PENDING, queue="urgent", then=Value(1)),
-                When(status=states.PENDING, queue="fast", then=Value(2)),
-                When(status=states.PENDING, then=Value(3)),
-                default=Value(4),
+                When(status=states.PENDING, queue=URGENT, then=Value(1)),
+                When(status=states.PENDING, queue=FAST, then=Value(2)),
+                When(status=states.PENDING, queue=PICTURES, then=Value(3)),
+                When(status=states.PENDING, then=Value(4)),
+                default=Value(5),
                 output_field=IntegerField(),
             ),
             waiting_since=Case(

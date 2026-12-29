@@ -94,6 +94,8 @@ services:
       - PAPERLESS_OCR_PAGE_TIMEOUT=${OCR_PAGE_TIMEOUT:-300}
       # PDFs with text on every page are read without text recognition.
       - PAPERLESS_OCR_SKIP_TEXT_PDF=${OCR_SKIP_TEXT_PDF:-true}
+      # Photographs are stored without text recognition, scans are recognized.
+      - PAPERLESS_OCR_SKIP_PICTURES=${OCR_SKIP_PICTURES:-true}
       - PAPERLESS_TIME_ZONE=${TZ:-Asia/Riyadh}
       - PAPERLESS_TIKA_ENABLED=1
       - PAPERLESS_TIKA_GOTENBERG_ENDPOINT=http://gotenberg:3000
@@ -203,6 +205,8 @@ services:
       - PAPERLESS_OCR_PAGE_TIMEOUT=${OCR_PAGE_TIMEOUT:-300}
       # PDFs with text on every page are read without text recognition.
       - PAPERLESS_OCR_SKIP_TEXT_PDF=${OCR_SKIP_TEXT_PDF:-true}
+      # Photographs are stored without text recognition, scans are recognized.
+      - PAPERLESS_OCR_SKIP_PICTURES=${OCR_SKIP_PICTURES:-true}
       - PAPERLESS_TIME_ZONE=${TZ:-Asia/Riyadh}
       - PAPERLESS_TIKA_ENABLED=1
       - PAPERLESS_TIKA_GOTENBERG_ENDPOINT=http://gotenberg:3000
@@ -231,9 +235,10 @@ services:
       - PAPERLESS_TASK_WORKERS=${TASK_WORKERS:-auto}
       - PAPERLESS_THREADS_PER_WORKER=${THREADS_PER_WORKER:-}
       # Extra workers only for files that need no text recognition.
-      - PAPERLESS_FAST_TASK_WORKERS=${FAST_TASK_WORKERS:-2}
+      - PAPERLESS_FAST_TASK_WORKERS=${FAST_TASK_WORKERS:-auto}
       # Classify by file and folder names before the text (documents/filing.py).
       - PAPERLESS_FILE_BY_PLACE=${FILE_BY_PLACE:-true}
+      - PAPERLESS_CREATED_DATE_SOURCE=${CREATED_DATE_SOURCE:-file}
       # Seconds after which a document's processing is stopped (6 hours).
       - PAPERLESS_WORKER_TIMEOUT=${WORKER_TIMEOUT:-21600}
       # CPU priority of OCR relative to the AI model (0 = equal, 19 = lowest).
@@ -303,6 +308,12 @@ services:
       - "gotenberg"
       - "--chromium-disable-javascript=true"
       - "--chromium-allow-list=file:///tmp/.*"
+      # LibreOffice converts one file at a time and the others wait. Gotenberg
+      # answers 503 to a request that waited longer than this (default 30 s),
+      # which happens when several Office files arrive together.
+      - "--api-timeout=300s"
+      - "--libreoffice-auto-start=true"
+      - "--libreoffice-start-timeout=60s"
     security_opt:
       - no-new-privileges:true
 

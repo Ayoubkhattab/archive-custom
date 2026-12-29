@@ -284,7 +284,9 @@ def truncate_content(content: str) -> str:
         chunk_size_limit=None,
     )
     splitter = TokenTextSplitter(separator=" ", chunk_size=512, chunk_overlap=50)
-    content_chunks = splitter.split_text(content)
+    # A query needs the beginning of a document, and the prompt helper gives
+    # each chunk a negative size when there are more than fit.
+    content_chunks = splitter.split_text(content[:20_000])[:8]
     truncated_chunks = prompt_helper.truncate(
         prompt=PromptTemplate(template="{content}"),
         text_chunks=content_chunks,

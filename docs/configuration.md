@@ -967,7 +967,9 @@ search index, maintain the automatic matching algorithm, check
 emails, consume documents, etc. This variable specifies how many
 things it will do in parallel.
 
-    Defaults to 1
+    Defaults to 1. In the production compose file the default is `auto`: up to
+    4 workers (8 with 96 GB of memory or more), from the number of cores and the memory (see
+    `src/paperless/worker_sizing.py`).
 
 #### [`PAPERLESS_THREADS_PER_WORKER=<num>`](#PAPERLESS_THREADS_PER_WORKER) {#PAPERLESS_THREADS_PER_WORKER}
 
@@ -987,10 +989,15 @@ paperless will process in parallel on a single document.
         process very large documents faster, use a higher thread per worker
         count.
 
-    If unset, paperless uses `max(floor(cpu_count / PAPERLESS_TASK_WORKERS), 1)`
-    threads per worker. The idea behind this is that as long as there are enough cores,
-    the total number of threads should less than or equal to the total number of (logical)
-    CPU cores.
+    If unset, the threads are shared out from the cores and the memory, also
+    when `PAPERLESS_TASK_WORKERS` is set by hand. Each page in progress is
+    counted with 0.5 GB and each worker with 2 GB, and together they stay
+    within half of the memory: on a scanned book every page holds its images in
+    the worker process and runs its own Tesseract process. On a server with 64
+    cores and 61 GB, sharing out the cores alone (4 workers with 30 threads
+    each) used up all of the memory and the kernel killed the workers.
+
+    A number set here is used as it is: check the memory before raising it.
 
 #### [`PAPERLESS_WORKER_TIMEOUT=<num>`](#PAPERLESS_WORKER_TIMEOUT) {#PAPERLESS_WORKER_TIMEOUT}
 

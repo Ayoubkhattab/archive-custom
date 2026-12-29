@@ -40,6 +40,7 @@ class StubPdfViewerComponent {
   @Output() pageChange = new EventEmitter<number>()
   @Output('after-load-complete') afterLoadComplete = new EventEmitter()
   @Output('error') onError = new EventEmitter()
+  @Output('on-progress') onProgress = new EventEmitter()
 }
 
 const URL_ = '/api/documents/1/preview/'
@@ -251,6 +252,38 @@ describe('PdfViewerComponent', () => {
   it('prefers the given download URL for the fallback', () => {
     component.downloadUrl = '/api/documents/1/download/'
     expect(component.fallbackUrl).toBe('/api/documents/1/download/')
+  })
+
+  it('lets PDF.js fetch the parts it needs when progressive', fakeAsync(() => {
+    component.progressive = true
+    start()
+    http.expectNone(URL_)
+    expect(component.pdfSrc).toMatchObject({
+      url: URL_,
+      disableAutoFetch: true,
+    })
+    tick(15000)
+    component.onProgress({ loaded: 50, total: 100 })
+    expect(component.progress).toBe(50)
+    tick(15000)
+    expect(component.state).toBe('loading')
+    component.onLoadComplete(fakePdf())
+    expect(component.state).toBe('success')
+    discardPeriodicTasks()
+  }))
+
+  it('reports HTTP errors and passwords when progressive', () => {
+    component.progressive = true
+    start()
+    component.onRenderError({ name: 'UnexpectedResponseException', status: 403 })
+    expect(component.errorKind).toBe('forbidden')
+
+    start()
+    component.onRenderError({ name: 'PasswordException', code: 1 })
+    component.password = 'secret'
+    component.ngOnChanges({ password: new SimpleChange(null, 'secret', false) })
+    expect(component.pdfSrc.password).toBe('secret')
+    component.ngOnDestroy()
   })
 
   it('looksLikePdf', () => {

@@ -10,73 +10,130 @@
   </button>
 </pngx-page-header>
 
-<ul class="list-group">
+@if (loading && workflows.length === 0) {
+  <div class="text-center py-5" role="status">
+    <div class="spinner-border spinner-border-sm me-2"></div>
+    <ng-container i18n>Loading...</ng-container>
+  </div>
+}
 
-  <li class="list-group-item">
-    <div class="row">
-      <div class="col" i18n>Name</div>
-      <div class="col d-none d-sm-flex" i18n>Sort order</div>
-      <div class="col" i18n>Status</div>
-      <div class="col d-none d-sm-flex" i18n>Triggers</div>
-      <div class="col" i18n>Actions</div>
+@if (workflows.length) {
+  <div class="wf-toolbar d-flex flex-wrap gap-2 align-items-center mb-3">
+    <input type="search" class="form-control wf-search" [(ngModel)]="search" [placeholder]="searchLabel" [attr.aria-label]="searchLabel">
+    <div class="btn-group" role="group">
+      <button type="button" class="btn btn-sm" [class.btn-primary]="status === 'all'" [class.btn-outline-primary]="status !== 'all'" (click)="status = 'all'"><ng-container i18n="@@wf.all">All</ng-container> ({{ workflows.length }})</button>
+      <button type="button" class="btn btn-sm" [class.btn-primary]="status === 'on'" [class.btn-outline-primary]="status !== 'on'" (click)="status = 'on'"><ng-container i18n>Enabled</ng-container> ({{ enabledCount }})</button>
+      <button type="button" class="btn btn-sm" [class.btn-primary]="status === 'off'" [class.btn-outline-primary]="status !== 'off'" (click)="status = 'off'"><ng-container i18n>Disabled</ng-container> ({{ workflows.length - enabledCount }})</button>
     </div>
-  </li>
+  </div>
+}
 
-  @if (loading && workflows.length === 0) {
-    <li class="list-group-item">
-      <div class="spinner-border spinner-border-sm me-2" role="status"></div>
-      <ng-container i18n>Loading...</ng-container>
-    </li>
-  }
-
-  @for (workflow of workflows; track workflow.id) {
-    <li class="list-group-item">
-      <div class="row fade" [class.show]="show">
-        <div class="col d-flex align-items-center"><button class="btn btn-link p-0 text-start" type="button" (click)="editWorkflow(workflow)" [disabled]="!permissionsService.currentUserCan(PermissionAction.Change, PermissionType.Workflow)">{{workflow.name}}</button></div>
-        <div class="col d-flex align-items-center d-none d-sm-flex"><code>{{workflow.order}}</code></div>
-        <div class="col d-flex align-items-center">
-          <div class="form-check form-switch mb-0">
-            <input #inputField type="checkbox" class="form-check-input cursor-pointer" [id]="workflow.id+'_enable'" [(ngModel)]="workflow.enabled" (change)="toggleWorkflowEnabled(workflow)" *pngxIfPermissions="{ action: PermissionAction.Change, type: PermissionType.Workflow }">
-            <label class="form-check-label cursor-pointer" [for]="workflow.id+'_enable'">
-              <code> @if(workflow.enabled) { <ng-container i18n>Enabled</ng-container> } @else { <span i18n class="text-muted">Disabled</span> }</code>
-            </label>
-          </div>
+<div class="d-flex flex-column gap-3 fade" [class.show]="show">
+  @for (workflow of visible; track workflow.id) {
+    <article class="wf-card pngx-tile card p-3" [class.wf-off]="!workflow.enabled" [attr.data-workflow]="workflow.id">
+      <header class="d-flex flex-wrap align-items-center gap-2 mb-3">
+        <span class="wf-order" title="Sort order" i18n-title>{{ workflow.order }}</span>
+        <button class="btn btn-link p-0 text-start wf-name" type="button" data-action="open" (click)="editWorkflow(workflow)" [disabled]="!permissionsService.currentUserCan(PermissionAction.Change, PermissionType.Workflow)">{{ workflow.name }}</button>
+        <div class="form-check form-switch mb-0 ms-auto">
+          <input type="checkbox" role="switch" class="form-check-input cursor-pointer" [id]="workflow.id + '_enable'" [(ngModel)]="workflow.enabled" (change)="toggleWorkflowEnabled(workflow)" *pngxIfPermissions="{ action: PermissionAction.Change, type: PermissionType.Workflow }">
+          <label class="form-check-label cursor-pointer small" [for]="workflow.id + '_enable'">
+            @if (workflow.enabled) { <ng-container i18n>Enabled</ng-container> } @else { <span class="text-muted" i18n>Disabled</span> }
+          </label>
         </div>
-        <div class="col d-flex align-items-center d-none d-sm-flex">{{getTypesList(workflow)}}</div>
-        <div class="col">
+      </header>
 
-          <div class="btn-group d-block d-sm-none">
-            <div ngbDropdown container="body" class="d-inline-block">
-              <button type="button" class="btn btn-link" id="actionsMenuMobile" (click)="$event.stopPropagation()" ngbDropdownToggle>
-                <i-bs name="three-dots-vertical"></i-bs>
-              </button>
-              <div ngbDropdownMenu aria-labelledby="actionsMenuMobile">
-                <button (click)="editWorkflow(workflow)" *pngxIfPermissions="{ action: PermissionAction.Change, type: PermissionType.Workflow }" ngbDropdownItem i18n>Edit</button>
-                <button (click)="deleteWorkflow(workflow)" *pngxIfPermissions="{ action: PermissionAction.Delete, type: PermissionType.Workflow }" ngbDropdownItem i18n>Delete</button>
-                <button (click)="copyWorkflow(workflow)" *pngxIfPermissions="{ action: PermissionAction.Add, type: PermissionType.Workflow }" ngbDropdownItem i18n>Copy</button>
+      <div class="wf-flow">
+        <section class="wf-step">
+          <h3 i18n="@@wf.when">When</h3>
+          @for (trigger of workflow.triggers; track $index) {
+            <div class="wf-item">
+              <i-bs [name]="triggerIcon(trigger)"></i-bs>
+              <div>
+                <strong>{{ triggerName(trigger) }}</strong>
+                <div class="d-flex flex-wrap gap-1 align-items-center small text-muted">
+                  @for (condition of conditions(trigger); track condition) {
+                    <span class="wf-chip"><bdi>{{ condition }}</bdi></span>
+                  }
+                  @if (trigger.filter_has_correspondent) {
+                    <span class="wf-chip">{{ trigger.filter_has_correspondent | correspondentName | async }}</span>
+                  }
+                  @if (trigger.filter_has_document_type) {
+                    <span class="wf-chip">{{ trigger.filter_has_document_type | documentTypeName | async }}</span>
+                  }
+                  @for (tag of trigger.filter_has_tags ?? []; track tag) {
+                    <pngx-tag [tagID]="tag"></pngx-tag>
+                  }
+                </div>
               </div>
             </div>
-          </div>
-          <div class="btn-toolbar d-none d-sm-flex gap-2" role="toolbar">
-            <div class="btn-group">
-              <button *pngxIfPermissions="{ action: PermissionAction.Change, type: PermissionType.Workflow }" class="btn btn-sm btn-outline-secondary" type="button" (click)="editWorkflow(workflow)">
-                <i-bs width="1em" height="1em" name="pencil"></i-bs>&nbsp;<ng-container i18n>Edit</ng-container>
-              </button>
-              <button *pngxIfPermissions="{ action: PermissionAction.Delete, type: PermissionType.Workflow }" class="btn btn-sm btn-outline-danger" type="button" (click)="deleteWorkflow(workflow)">
-                <i-bs width="1em" height="1em" name="trash"></i-bs>&nbsp;<ng-container i18n>Delete</ng-container>
-              </button>
+          }
+        </section>
+        <div class="wf-arrow" aria-hidden="true"><i-bs name="arrow-left"></i-bs></div>
+        <section class="wf-step">
+          <h3 i18n="@@wf.then">Then</h3>
+          @for (action of workflow.actions; track $index) {
+            <div class="wf-item">
+              <i-bs name="check2-circle"></i-bs>
+              <div>
+                <strong>{{ actionName(action) }}</strong>
+                <div class="d-flex flex-wrap gap-1 align-items-center small text-muted">
+                  @if (action.assign_title) { <span class="wf-chip"><bdi>{{ action.assign_title }}</bdi></span> }
+                  @if (action.assign_document_type) { <span class="wf-chip">{{ action.assign_document_type | documentTypeName | async }}</span> }
+                  @if (action.assign_correspondent) { <span class="wf-chip">{{ action.assign_correspondent | correspondentName | async }}</span> }
+                  @if (action.assign_storage_path) { <span class="wf-chip">{{ action.assign_storage_path | storagePathName | async }}</span> }
+                  @for (tag of action.assign_tags ?? []; track tag) { <pngx-tag [tagID]="tag"></pngx-tag> }
+                  @if (action.type === ActionType.Email && action.email?.to) { <span class="wf-chip"><bdi>{{ action.email.to }}</bdi></span> }
+                  @if (action.type === ActionType.Webhook && action.webhook?.url) { <span class="wf-chip text-truncate" dir="ltr">{{ action.webhook.url }}</span> }
+                </div>
+              </div>
             </div>
-            <div class="btn-group">
-              <button *pngxIfPermissions="{ action: PermissionAction.Add, type: PermissionType.Workflow }" class="btn btn-sm btn-outline-secondary" type="button" (click)="copyWorkflow(workflow)">
-                <i-bs width="1em" height="1em" name="files"></i-bs>&nbsp;<ng-container i18n>Copy</ng-container>
-              </button>
-            </div>
-          </div>
-        </div>
+          }
+        </section>
       </div>
-    </li>
+
+      <footer class="d-flex flex-wrap gap-2 justify-content-end mt-3">
+        <button *pngxIfPermissions="{ action: PermissionAction.Change, type: PermissionType.Workflow }" class="btn btn-sm btn-outline-secondary" type="button" data-action="edit" (click)="editWorkflow(workflow)">
+          <i-bs width="1em" height="1em" name="pencil"></i-bs>&nbsp;<ng-container i18n>Edit</ng-container>
+        </button>
+        <button *pngxIfPermissions="{ action: PermissionAction.Add, type: PermissionType.Workflow }" class="btn btn-sm btn-outline-secondary" type="button" data-action="copy" (click)="copyWorkflow(workflow)">
+          <i-bs width="1em" height="1em" name="files"></i-bs>&nbsp;<ng-container i18n>Copy</ng-container>
+        </button>
+        <button *pngxIfPermissions="{ action: PermissionAction.Delete, type: PermissionType.Workflow }" class="btn btn-sm btn-outline-danger" type="button" data-action="delete" (click)="deleteWorkflow(workflow)">
+          <i-bs width="1em" height="1em" name="trash"></i-bs>&nbsp;<ng-container i18n>Delete</ng-container>
+        </button>
+      </footer>
+    </article>
   }
-  @if (!loading && workflows.length === 0) {
-    <li class="list-group-item" [class.show]="show" i18n>No workflows defined.</li>
-  }
-</ul>
+</div>
+
+@if (workflows.length && !visible.length) {
+  <p class="text-center text-muted py-4" i18n="@@wf.noMatch">No workflow matches the search.</p>
+}
+
+@if (!loading && workflows.length === 0) {
+  <div class="card pngx-empty-workflows text-center p-4 p-md-5 mb-3">
+    <i-bs class="wf-hero mb-2" name="boxes" width="3rem" height="3rem"></i-bs>
+    <h2 class="h5" i18n>No workflows defined.</h2>
+    <p class="text-muted mx-auto wf-lead" i18n="@@wf.lead">A workflow does a job for you: choose when it starts, then what it does to the document.</p>
+    <ol class="wf-how">
+      <li i18n="@@wf.step1">Choose when: on upload, when a document is added or changed, or on a schedule.</li>
+      <li i18n="@@wf.step2">Narrow it: file name, words in the text, type or tags.</li>
+      <li i18n="@@wf.step3">Choose what happens: tags, type, folder, permissions or a message.</li>
+    </ol>
+  </div>
+}
+
+@if (!loading) {
+  <section class="mt-4" *pngxIfPermissions="{ action: PermissionAction.Add, type: PermissionType.Workflow }">
+    <h2 class="h6 text-muted mb-2" i18n="@@wf.presets">Start from a template</h2>
+    <div class="wf-presets">
+      @for (preset of presets; track preset.id) {
+        <button type="button" class="card pngx-tile wf-preset p-3 text-start" data-action="preset" (click)="usePreset(preset)">
+          <i-bs [name]="preset.icon" width="1.6rem" height="1.6rem"></i-bs>
+          <strong>{{ preset.name }}</strong>
+          <span class="small text-muted">{{ preset.hint }}</span>
+        </button>
+      }
+    </div>
+  </section>
+}

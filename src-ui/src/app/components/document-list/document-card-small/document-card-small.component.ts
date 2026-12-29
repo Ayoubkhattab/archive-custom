@@ -120,6 +120,24 @@ export class DocumentCardSmallComponent
     return this.documentService.getDownloadUrl(this.document.id)
   }
 
+  /** The extension of the file as it was uploaded, for the badge. */
+  get fileType(): string {
+    const name = this.document?.original_file_name ?? ''
+    const extension = name.includes('.') ? name.split('.').pop() : ''
+    return extension.length <= 8 ? extension.toUpperCase() : ''
+  }
+
+  get fileKind(): string {
+    const mime = this.document?.mime_type ?? ''
+    if (mime === 'application/pdf') return 'pdf'
+    for (const kind of ['image', 'video', 'audio']) {
+      if (mime.startsWith(kind + '/')) return kind
+    }
+    if (/sheet|excel|csv/.test(mime)) return 'sheet'
+    if (/word|opendocument\.text|rtf/.test(mime)) return 'text'
+    return 'other'
+  }
+
   get tagIDs() {
     const limit = this.document.notes.length > 0 ? 6 : 7
     if (this.document.tags.length > limit) {

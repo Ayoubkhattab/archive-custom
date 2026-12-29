@@ -1,3 +1,4 @@
+import { FolderUploadService } from 'src/app/services/folder-upload.service'
 import { DatePipe, NgTemplateOutlet } from '@angular/common'
 import { Component, inject, OnDestroy, OnInit } from '@angular/core'
 import { FormsModule } from '@angular/forms'
@@ -77,6 +78,7 @@ const UNREAD_REASONS = {
 })
 export class UploadsComponent implements OnInit, OnDestroy {
   private queueService = inject(UploadQueueService)
+  private folderUploadService = inject(FolderUploadService)
   private statusService = inject(WebsocketStatusService)
   private documentService = inject(DocumentService)
   private dialogService = inject(DialogService)
@@ -235,7 +237,12 @@ export class UploadsComponent implements OnInit, OnDestroy {
   }
 
   onFilesChosen(event: Event): void {
-    takeFiles(event).forEach((file) => this.uploads.uploadFile(file))
+    const files = takeFiles(event)
+    if (FolderUploadService.needsDialog(files)) {
+      void this.folderUploadService.open(files, [])
+    } else {
+      files.forEach((file) => this.uploads.uploadFile(file))
+    }
   }
 
   onFolderChosen(event: Event): void {

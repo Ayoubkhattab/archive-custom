@@ -28,6 +28,7 @@ from documents import batches
 from documents import folder_import
 from documents import folder_operations
 from documents import index
+from documents import routing
 from documents import sanity_checker
 from documents import upload_queue
 from documents.barcodes import BarcodePlugin
@@ -52,6 +53,7 @@ from documents.models import StoragePath
 from documents.models import Tag
 from documents.models import WorkflowRun
 from documents.models import WorkflowTrigger
+from documents.pdf_layout import group_page_index
 from documents.parsers import DocumentParser
 from documents.parser_choice import choose_parser
 from documents.plugins.base import ConsumeTaskPlugin
@@ -305,6 +307,13 @@ def consume_file(
     if overrides is None:
         overrides = DocumentMetadataOverrides()
 
+    if (self.request.delivery_info or {}).get("routing_key") == routing.PICTURES:
+        input_doc.picture_has_text = routing.picture_has_text(input_doc)
+        if input_doc.picture_has_text:
+            # A scan after all: it waits with the others, not before them.
+            upload_queue.hand_over(self.request.id, input_doc, overrides, routing.OCR)
+            raise Ignore
+
     plugins: list[type[ConsumeTaskPlugin]] = [
         ConsumerPreflightPlugin,
         ZipArchivePlugin,
@@ -462,6 +471,9 @@ def update_document_content_maybe_archive_file(document_id):
         return
 
     parser: DocumentParser = parser_class(logging_group=uuid.uuid4())
+    # Asked for by the user: recognize the text even where the quick look found
+    # none.
+    parser.picture_has_text = True
 
     try:
         parser.parse(document.source_path, mime_type, document.get_public_filename())
@@ -471,6 +483,9 @@ def update_document_content_maybe_archive_file(document_id):
             mime_type,
             document.get_public_filename(),
         )
+
+        if parser.get_archive_path():
+            group_page_index(parser.get_archive_path())
 
         with transaction.atomic():
             oldDocument = Document.objects.get(pk=document.pk)

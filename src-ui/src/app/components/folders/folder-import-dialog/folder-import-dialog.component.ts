@@ -143,6 +143,14 @@ export class FolderImportDialogComponent implements OnInit, OnDestroy {
   documentTypes: DocumentType[] = []
   correspondents: Correspondent[] = []
   classifications: DocumentClassification[] = []
+  dateSource: 'file' | 'upload' | 'chosen' = 'file'
+  readonly today = new Date().toLocaleDateString('sv')
+
+  setDateSource(source: 'file' | 'upload' | 'chosen'): void {
+    this.dateSource = source
+    this.metadata.created_on_upload = source === 'upload'
+    this.metadata.created = null
+  }
   /** The part being prepared, while that takes a moment. */
   preparing = 0
   preview: FolderImportPreview | null = null
